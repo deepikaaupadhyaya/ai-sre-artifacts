@@ -1,0 +1,45 @@
+flowchart TB
+    subgraph UNT["UNTRUSTED · treat as hostile (Q5.1, Q5.12, Q5.23)"]
+        SRC["Logs · traces · tickets · error text · URLs in logs"]
+        MOD["AI model<br/>no credentials · proposals only"]
+        SBX["Sandbox · assume compromised<br/>no creds · no egress · disposable"]
+    end
+
+    subgraph TCB["TRUSTED to enforce · deterministic code"]
+        IDP["Identity provider<br/>SSO + MFA (Q5.21)"]
+        API["API · policy enforcement point<br/>authN · authZ · pinned scope (Q5.6, Q5.22)"]
+        ING["Ingestion<br/>normalize · bound · label · redact (Q5.23)"]
+        OUT["Output gate<br/>strict parse · schema · secret scan (Q5.5, Q5.26)"]
+        GW["Tool gateway<br/>typed read-only tools · on-behalf-of creds<br/>per-call authZ (Q5.13–Q5.17)"]
+        VER["Verifier<br/>owns tests · signed attestation (Q5.19)"]
+        APP{{"Approval service<br/>signed · bound to action hash (Q5.7, Q5.27)"}}
+        AUD[("Append-only audit chain<br/>hash-linked · signed (Q5.20, Q5.28)")]
+    end
+
+    subgraph PROD["PRODUCTION · read-only to the agent (Q5.17)"]
+        RO["Logs · metrics · traces · deploys · code"]
+        REL["v1: human applies via release process<br/>commit hash must match approval"]
+        PEC["Production Execution Controller<br/>later phase (D-1)"]
+    end
+
+    IDP --> API
+    API --> ING
+    SRC --> ING
+    ING -->|labelled data block| MOD
+    MOD --> OUT
+    OUT -->|validated tool requests| GW
+    GW --> RO
+    OUT -->|patch proposal| SBX
+    SBX -->|results = untrusted evidence| VER
+    VER --> APP
+    APP --> REL
+    APP -.-> PEC
+    API -.-> AUD
+    GW -.-> AUD
+    APP -.-> AUD
+    REL -.-> AUD
+
+    classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
+    classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
+    class SRC,MOD,SBX untrusted
+    class PEC later

@@ -1,0 +1,13 @@
+flowchart TD
+    D["Deploy v2.41.0<br/>DB_POOL_MAX 50 → 10"] --> P["Connection pool saturates<br/>pool utilization 100%"]
+    P --> W["Requests wait for a connection<br/>acquisition wait rises"]
+    W --> T["Acquisition timeouts"]
+    T --> E["HTTP 500 responses increase"]
+    E --> AL(["Monitoring alert"])
+
+    X["Independent DB failure<br/>failover · restart · network"] -. "rival hypothesis H2" .-> E
+
+    Q{"Which signal moved first,<br/>and on which instances?"}
+    E --> Q
+    Q -->|"new-version instances only,<br/>after config became effective"| H1["Supports H1:<br/>deployment / config regression"]
+    Q -->|"old + new fail alike, other services fail,<br/>DB error predates deploy"| H2["Supports H2:<br/>independent database incident"]

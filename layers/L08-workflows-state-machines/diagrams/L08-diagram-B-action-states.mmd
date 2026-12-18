@@ -1,0 +1,29 @@
+stateDiagram-v2
+    direction LR
+    [*] --> PROPOSED
+    PROPOSED --> AWAITING_AUTHORIZATION : verified, approval requested
+    PROPOSED --> CANCELLED
+    AWAITING_AUTHORIZATION --> AUTHORIZED : valid approval
+    AWAITING_AUTHORIZATION --> REJECTED
+    AWAITING_AUTHORIZATION --> EXPIRED : no decision after escalation
+    AWAITING_AUTHORIZATION --> CANCELLED
+    AUTHORIZED --> APPLYING : all execution guards pass + atomic claim
+    AUTHORIZED --> CANCELLED : not yet claimed
+    AUTHORIZED --> EXPIRED : approval validity lapsed
+    APPLYING --> APPLIED
+    APPLYING --> FAILED : verified no effect
+    APPLYING --> PARTIALLY_APPLIED
+    APPLYING --> OUTCOME_UNKNOWN : timeout / crash / no confirmation
+    OUTCOME_UNKNOWN --> APPLIED : reconciled
+    OUTCOME_UNKNOWN --> FAILED : reconciled NOT_APPLIED
+    OUTCOME_UNKNOWN --> PARTIALLY_APPLIED : reconciled PARTIAL
+    REJECTED --> [*]
+    EXPIRED --> [*]
+    CANCELLED --> [*]
+    APPLIED --> [*]
+    FAILED --> [*]
+    PARTIALLY_APPLIED --> [*]
+    note right of OUTCOME_UNKNOWN
+        Never mapped to FAILED by exhaustion.
+        Target stays locked; rollback = new action
+    end note

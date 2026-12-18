@@ -1,0 +1,29 @@
+stateDiagram-v2
+    direction TB
+    [*] --> RECEIVED
+    RECEIVED --> INVESTIGATING : investigation claimed
+    INVESTIGATING --> ANALYZING : evidence collected or gaps recorded
+    ANALYZING --> DIAGNOSED : independent evaluation supports diagnosis
+    ANALYZING --> INCONCLUSIVE : diagnosis requirements not met
+    INCONCLUSIVE --> INVESTIGATING : new evidence / authorized reinvestigation
+    DIAGNOSED --> REMEDIATION_PLANNING : remediation appropriate and in scope
+    REMEDIATION_PLANNING --> VERIFYING : immutable repair artifact produced
+    VERIFYING --> REMEDIATION_PLANNING : rework required
+    VERIFYING --> AWAITING_APPROVAL : verification + safety gates pass
+    AWAITING_APPROVAL --> APPROVED : valid approval recorded
+    AWAITING_APPROVAL --> REMEDIATION_PLANNING : rejected with rework reason
+    AWAITING_APPROVAL --> ESCALATED : rejected / expired after escalation
+    APPROVED --> REMEDIATING : execution preconditions revalidated
+    REMEDIATING --> VERIFYING_RECOVERY : action outcome established
+    VERIFYING_RECOVERY --> RESOLVED : recovery criteria met (RECOVERED)
+    VERIFYING_RECOVERY --> INVESTIGATING : not recovered, diagnosis doubted
+    VERIFYING_RECOVERY --> REMEDIATION_PLANNING : not recovered, new fix possible
+    VERIFYING_RECOVERY --> ESCALATED : unsuccessful or uncertain
+    ESCALATED --> INVESTIGATING : authorized reinvestigation
+    RESOLVED --> INVESTIGATING : reopened
+    RESOLVED --> CLOSED : human confirms closure (A1 D-3)
+    CLOSED --> [*]
+    note right of ESCALATED
+        Reachable from every non-terminal phase
+        (stall, cancellation, policy block, unknown outcome)
+    end note

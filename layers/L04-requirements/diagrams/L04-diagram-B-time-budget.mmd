@@ -1,0 +1,9 @@
+flowchart LR
+    T0["t0 alert fired<br/>at source"] --> T1["t1 received<br/>at intake edge"]
+    T1 -->|"intake p95 ≤ 500 ms<br/>p99 ≤ 1.5 s · NFR-P1"| T4["t4 durable<br/>acknowledgement"]
+    T4 -->|"publication p95 ≤ 1 s<br/>(P0/P1 lane ≤ 500 ms) · NFR-P2/P3"| W["event visible<br/>to workers"]
+    W --> FD["first diagnosis<br/>(deterministic)<br/>P0 1 min · P1 2 min"]
+    FD --> DX["full diagnosis<br/>P0 10 min · P1 15 min"]
+    DX --> SL["soft limit<br/>P0 30 min · P1 1 h<br/>→ human decision"]
+    SL --> HC["hard ceiling<br/>P0 4 h · P1 8 h<br/>→ automation stops"]
+    T0 -. "t4−t0 p99 ≤ 30 s (P0/P1)<br/>page delivered t6−t0 p95 ≤ 60 s (P0)" .-> PG["page<br/>delivered"]

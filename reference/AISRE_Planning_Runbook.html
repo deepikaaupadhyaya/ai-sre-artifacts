@@ -1,0 +1,227 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AISRE Planning Runbook</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: single-column runbook — status strip, setup, per-question loop, 13 layer cards in strict order, close-out */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --ink:#16202a; --muted:#5b6876; --line:#d9dfe5;
+  --signal:#c2410c; --signal-soft:#fdeee4; --ok:#15803d; --ok-soft:#e5f4ea;
+  --display:"Archivo", "Arial Narrow", system-ui, sans-serif;
+  --body:"Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1419; --surface:#171e25; --ink:#e3e8ed; --muted:#93a0ad; --line:#2a333d;
+  --signal:#fb923c; --signal-soft:#2c1c12; --ok:#4ade80; --ok-soft:#13261a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1419; --surface:#171e25; --ink:#e3e8ed; --muted:#93a0ad; --line:#2a333d;
+  --signal:#fb923c; --signal-soft:#2c1c12; --ok:#4ade80; --ok-soft:#13261a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 64px}
+.wrap{max-width:820px;margin:0 auto}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.status{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line);
+  margin:0 calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding:10px max(16px,env(safe-area-inset-left,0px))}
+.status .wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.status b{font-family:var(--mono);font-size:13px;letter-spacing:.04em}
+.bar{flex:1;min-width:140px;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--signal);transition:width .3s}
+.status button{font:600 12px var(--mono);background:none;border:1px solid var(--line);color:var(--muted);padding:5px 9px;border-radius:4px;cursor:pointer}
+header{padding:40px 0 8px}
+.eyebrow{font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--signal)}
+h1{font-family:var(--display);font-stretch:80%;font-weight:800;font-size:clamp(34px,7vw,52px);line-height:1;margin:8px 0 14px;text-wrap:balance}
+.lede{color:var(--muted);max-width:62ch;margin:0}
+.quote{margin:22px 0 0;padding:14px 16px;border-left:3px solid var(--signal);background:var(--signal-soft);font-size:15px}
+.quote small{display:block;color:var(--muted);font-family:var(--mono);font-size:12px;margin-top:6px}
+h2{font-family:var(--display);font-stretch:85%;font-weight:700;font-size:26px;margin:44px 0 6px;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 16px;max-width:65ch}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:24px}
+.facts div{background:var(--surface);padding:12px 14px}
+.facts span{display:block;font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.facts strong{font-size:15px}
+ul.check{list-style:none;padding:0;margin:0;display:grid;gap:2px}
+ul.check li{min-width:0}
+ul.check label{display:flex;gap:12px;align-items:flex-start;padding:9px 10px;border-radius:6px;cursor:pointer}
+ul.check label:hover{background:var(--surface)}
+ul.check input{margin-top:4px;width:18px;height:18px;accent-color:var(--ok);flex:none}
+ul.check input:checked + span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line)}
+ul.check em{font-style:normal;color:var(--muted);font-size:14px;display:block}
+.loop{counter-reset:s;display:grid;gap:10px}
+.loop div{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px 12px 52px;position:relative;counter-increment:s}
+.loop div::before{content:counter(s);position:absolute;left:14px;top:11px;font:700 18px var(--mono);color:var(--signal)}
+.loop b{display:block}
+.prompt{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.prompt header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.prompt header span{font:600 12px var(--mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.prompt pre{margin:0;padding:14px;font:13px/1.55 var(--mono);white-space:pre-wrap;overflow-x:auto}
+.btn{font:600 12px var(--mono);background:var(--ink);color:var(--bg);border:0;padding:6px 10px;border-radius:4px;cursor:pointer}
+.layer{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-top:12px}
+.layer.done{border-color:var(--ok)}
+.layer summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:14px 16px}
+.layer summary::-webkit-details-marker{display:none}
+.num{font:700 15px var(--mono);color:var(--signal);width:34px}
+.layer.done .num{color:var(--ok)}
+.ttl{min-width:0}
+.ttl strong{display:block;font-family:var(--display);font-stretch:90%;font-size:19px;line-height:1.2}
+.ttl span{font:12px var(--mono);color:var(--muted)}
+.pill{font:600 11px var(--mono);padding:3px 8px;border-radius:99px;background:var(--bg);color:var(--muted);white-space:nowrap}
+.layer.done .pill{background:var(--ok-soft);color:var(--ok)}
+.pill.opt{background:var(--signal-soft);color:var(--signal)}
+.body{padding:0 16px 16px 64px;display:grid;gap:12px}
+.body p{margin:0}
+.focus{font-size:15px;color:var(--muted)}
+.focus b{color:var(--ink)}
+.ex{font-size:14px;border-left:2px solid var(--line);padding-left:12px;color:var(--muted)}
+.ex b{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;display:block;color:var(--ink)}
+.note{font-size:14px;color:var(--muted);margin-top:28px}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+@media (max-width:560px){.body{padding-left:16px}.layer summary{gap:10px}}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+
+<div class="status"><div class="wrap">
+  <b id="count">0 / 0 steps</b>
+  <div class="bar"><i id="fill"></i></div>
+  <button id="reset" type="button">Reset</button>
+</div></div>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">AI-Native Sprint · AISRE planning worksheet</div>
+  <h1>AISRE Planning Runbook</h1>
+  <p class="lede">Answer the worksheet questions layer by layer, turn each layer into one artifact, and arrive at the review ready to defend your architecture. No implementation yet. Ticks are saved in this browser.</p>
+  <div class="facts">
+    <div><span>Output</span><strong>1 artifact per layer: .md + mermaid</strong></div>
+    <div><span>Required</span><strong>Layers 1–12</strong></div>
+    <div><span>Timebox</span><strong>5–10 min per question</strong></div>
+    <div><span>Due</span><strong>Next class review (no class 7–8 Nov)</strong></div>
+  </div>
+  <p class="quote">A bad line of code is a bad line of code. A bad line of plan becomes hundreds of bad lines of code. A bad line of research becomes thousands.<small>Dex Horthy, as cited in class · expect 10–20 team-hours of planning</small></p>
+</header>
+
+<h2>Before you start</h2>
+<p class="sub">Room setup. One person leads and shares screen; everyone else talks.</p>
+<ul class="check" data-group="setup">
+  <li><label><input type="checkbox" id="s-lead"><span>Pick the room lead<em>Shares screen, documents everything people say, drives the GPT chat.</em></span></label></li>
+  <li><label><input type="checkbox" id="s-rec"><span>Start recording the breakout room</span></label></li>
+  <li><label><input type="checkbox" id="s-whisper"><span>Turn on Whisper Flow<em>Capture every spoken thought, including wrong ones. Raw thoughts steer the model.</em></span></label></li>
+  <li><label><input type="checkbox" id="s-pdf"><span>Open the worksheet PDF and read the 13-layer overview once</span></label></li>
+  <li><label><input type="checkbox" id="s-folder"><span>Create the artifact folder<em>layer-01-prd.md … layer-12-reliability.md, plus a log.md</em></span></label></li>
+  <li><label><input type="checkbox" id="s-chat"><span>Open one GPT/Gemini conversation per layer<em>So each layer has one share link for the log.</em></span></label></li>
+</ul>
+
+<h2>The loop for every question</h2>
+<p class="sub">Run this on each question in the layer. Do not reword what the question asks.</p>
+<div class="loop">
+  <div><b>Team answers first</b>Everyone says what they think. Whisper Flow records it.</div>
+  <div><b>Unclear? Ask what the question means</b>Ask the model to explain the question before answering it.</div>
+  <div><b>Feed raw thoughts to the model</b>Ask for four parts: knowns, unknowns, assumptions, answer.</div>
+  <div><b>Push back on extras</b>The model will propose tools and components you don't need. Cut anything the question did not ask for.</div>
+  <div><b>Write the answer and move on</b>Stop at 10 minutes. Later questions get easier; conflicts get resolved at the end.</div>
+</div>
+<div class="prompt">
+  <header><span>Prompt template</span><button class="btn" type="button" id="copy">Copy</button></header>
+  <pre id="tpl">We are designing an AI SRE agent (AISRE). Below is question [N.x] from Layer [N] — [layer name] — of our planning worksheet.
+
+QUESTION:
+[paste question exactly]
+
+CONTEXT FROM EARLIER ARTIFACTS:
+[2–5 lines from PRD / scope / previous layers]
+
+OUR TEAM'S RAW THOUGHTS (unedited, may be wrong):
+[paste Whisper Flow transcript]
+
+Answer in four parts:
+1. Knowns — what we can state from the question and context
+2. Unknowns — what we don't know yet
+3. Assumptions — what you are assuming to fill the gaps
+4. Answer — direct, scoped to this question only
+
+Do not add components, tools or features the question does not ask about.</pre>
+</div>
+
+<h2>The 13 layers</h2>
+<p class="sub">Strictly in order. Each answer feeds the next layer. Layer names follow the class walkthrough; match numbering to the worksheet PDF.</p>
+<div id="layers"></div>
+
+<h2>Close-out before review</h2>
+<p class="sub">The next session reviews each team's artifacts. You defend, they probe.</p>
+<ul class="check" data-group="close">
+  <li><label><input type="checkbox" id="c-read"><span>Read every artifact end to end<em>No pasted GPT responses. Rewrite anything you can't explain.</em></span></label></li>
+  <li><label><input type="checkbox" id="c-conf"><span>Resolve conflicts between layers<em>e.g. scope says one org, data model assumes many. Pick one and fix both.</em></span></label></li>
+  <li><label><input type="checkbox" id="c-mer"><span>Check every mermaid diagram renders</span></label></li>
+  <li><label><input type="checkbox" id="c-log"><span>Complete log.md<em>Per layer: questions, agent used, share link, raw thoughts, where the team drifted.</em></span></label></li>
+  <li><label><input type="checkbox" id="c-def"><span>Write the defence sheet<em>Top 3 decisions, what each rejected, the tradeoff, open questions left.</em></span></label></li>
+  <li><label><input type="checkbox" id="c-mvp"><span>Name the phase-1 MVP in one paragraph<em>What ships first once artifacts combine into one system design.</em></span></label></li>
+</ul>
+
+<p class="note">Why the questions look this way: they come from recursive question modeling. Take the high-level flow (incident → spawn agent → collect evidence via tools → hypotheses → human approval → patch → sandbox test → observe), then keep asking questions inside each component, from both engineering and agentic angles, and about how it affects the other components. You get given questions for this project; later projects ask you to generate them.</p>
+</div>
+
+<script>
+const LAYERS=[
+ {t:"What problem are we solving?",a:"PRD",f:"Understand the problem and the product. Define the product outcome: what the end product looks like.",ex:"An organization operates services. How would you identify the underlying problem that needs to be solved?"},
+ {t:"What are we allowed to build?",a:"Scope & constraints",f:"Who it's for and what's out. <b>One org or many</b> decides security and governance later.",ex:"Stakeholders want a sophisticated dashboard; the team has limited time. Can v1 be CLI + HTTP API only?"},
+ {t:"How does an incident actually happen?",a:"Incident log",f:"SRE fundamentals. Model how a human SRE would investigate, the same way the PR-review agent started from how a human reviews a PR.",ex:"A user sends an HTTP request and gets an error. What happens between request and response?"},
+ {t:"What must the system do?",a:"Requirements spec",f:"Functional and non-functional requirements. Easy once the PRD is solid.",ex:"An engineer submits an incident. What sequence of operations follows?"},
+ {t:"What can go wrong?",a:"Threat model",f:"Engineering failures and LLM security. Say how you'd handle each; no implementation detail.",ex:"Logs contain text like “ignore previous instructions”. How can malicious application data steer the model?"},
+ {t:"What components do we need?",a:"Components & stack (ADR style)",f:"Accept, reject or replace the candidate stack in the worksheet. <b>Justify each pick</b> by the problem it solves.",ex:"Orchestration: LangGraph or Temporal? Why?"},
+ {t:"Data architecture",a:"Data model + ER diagram",f:"Incident lifecycle, schema, entities, relationships, access. Store hypotheses and approvals so state is durable.",ex:"One org → many incidents → evidence → multiple hypotheses → one selected → human approval."},
+ {t:"Engineering problems",a:"Failure-handling design",f:"“What happens when…” cases from your knowns and unknowns. Each answer must justify a stack choice.",ex:"Model provider goes down mid-run; network outage. Retry, fall back to another model adapter, resume from last checkpoint?"},
+ {t:"Agent architecture & reasoning",a:"Agent architecture",f:"Loop design, prompting patterns, hypothesis generation, and how you'll evaluate it. Stop where the questions stop.",ex:"How does the agent form and rank hypotheses? How do you know it worked?"},
+ {t:"Inference engineering",a:"Inference design",f:"Two paths: <b>Claude API</b> (runtime, streaming, cost) and <b>open-source on vLLM</b> (GPU memory, scheduling, batching). Retrieval is excluded; separate project.",ex:"How do you cap cost per incident? How do you batch on one GPU?"},
+ {t:"Patch, sandbox & human approval",a:"Remediation design",f:"Patch generation, sandbox verification and its failure modes, the human approval architecture.",ex:"Fix proposed → human approves → patch runs in sandbox. What if the sandbox itself fails?"},
+ {t:"Reliability & observability",a:"Reliability plan",f:"Does it work under realistic failure? Monitoring and alerting (e.g. Grafana) that tells you fast when something breaks.",ex:"What signals tell you the agent is degrading before users do?"},
+ {t:"Implementation",a:"Repository design",f:"Optional. If time allows, sketch the repo layout only. Combining artifacts into a plan happens in class.",ex:"Modules, services, folders.",opt:true}
+];
+const STD=[
+ ["Answer every question in the layer with the loop","Knowns, unknowns, assumptions, answer"],
+ ["Write the .md artifact","Your own words, built from the answers"],
+ ["Add the mermaid diagram",""],
+ ["Log it","Questions, agent used, share link, raw thoughts"]
+];
+const host=document.getElementById('layers');
+LAYERS.forEach((L,i)=>{
+  const n=String(i+1).padStart(2,'0');
+  const d=document.createElement('details');d.className='layer';d.id='L'+n;
+  d.innerHTML=`<summary><span class="num">L${n}</span><span class="ttl"><strong>${L.t}</strong><span>→ ${L.a}</span></span><span class="pill${L.opt?' opt':''}" data-pill>${L.opt?'Optional':'0/4'}</span></summary>
+  <div class="body"><p class="focus">${L.f}</p><div class="ex"><b>Sample question from class</b>${L.ex}</div>
+  <ul class="check" data-group="L${n}">${STD.map((s,j)=>`<li><label><input type="checkbox" id="l${n}-${j}"><span>${s[0]}${s[1]?`<em>${s[1]}</em>`:''}</span></label></li>`).join('')}</ul></div>`;
+  host.appendChild(d);
+});
+let saved={};try{saved=JSON.parse(localStorage.getItem('aisre-runbook')||'{}')}catch(e){}
+const boxes=[...document.querySelectorAll('ul.check input')];
+boxes.forEach(b=>{b.checked=!!saved[b.id];b.addEventListener('change',sync)});
+function sync(){
+  const s={};boxes.forEach(b=>{if(b.checked)s[b.id]=1});
+  try{localStorage.setItem('aisre-runbook',JSON.stringify(s))}catch(e){}
+  const done=boxes.filter(b=>b.checked).length;
+  document.getElementById('count').textContent=`${done} / ${boxes.length} steps`;
+  document.getElementById('fill').style.width=(done/boxes.length*100)+'%';
+  document.querySelectorAll('.layer').forEach(l=>{
+    const bs=[...l.querySelectorAll('input')],c=bs.filter(b=>b.checked).length,p=l.querySelector('[data-pill]');
+    l.classList.toggle('done',c===bs.length);
+    if(!p.classList.contains('opt')||c)p.textContent=c===bs.length?'Done':`${c}/${bs.length}`;
+  });
+}
+document.querySelector('.layer:not(.done)')?.setAttribute('open','');
+sync();
+const first=document.querySelector('.layer:not(.done)');if(first)first.open=true;
+const rs=document.getElementById('reset');
+rs.addEventListener('click',()=>{
+  if(rs.dataset.armed){boxes.forEach(b=>b.checked=false);sync();rs.textContent='Reset';delete rs.dataset.armed;return}
+  rs.dataset.armed=1;rs.textContent='Tap again to clear';setTimeout(()=>{rs.textContent='Reset';delete rs.dataset.armed},3000);
+});
+document.getElementById('copy').addEventListener('click',e=>{
+  const t=document.getElementById('tpl').textContent,b=e.target;
+  navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)})
+  .catch(()=>{const r=document.createRange();r.selectNodeContents(document.getElementById('tpl'));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected — copy it'});
+});
+</script>
+
+</body></html>

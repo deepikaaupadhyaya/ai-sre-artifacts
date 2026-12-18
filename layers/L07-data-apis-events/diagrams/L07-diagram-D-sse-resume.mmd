@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant C as Dashboard (EventSource)
+    participant S as API (SSE)
+    participant PG as domain_events
+    C->>S: GET /api/v1/incidents/{id}/events/stream  Last-Event-ID: 212
+    S->>S: re-authenticate + re-authorize
+    S->>PG: SELECT incident_sequence > 212 ORDER BY incident_sequence
+    S-->>C: id: 213 ... id: 230 (backlog)
+    loop until disconnect
+        S->>S: wait for NOTIFY or periodic recheck
+        S->>PG: SELECT incident_sequence > last_sent
+        S-->>C: new events (id = incident_sequence)
+        S-->>C: heartbeat comment every 15-30 s
+    end
+    alt cursor older than retention
+        S-->>C: event resync_required (use paginated /events or snapshot)
+    end
+    Note over C,S: Client applies N+1 only, ignores <= N, on a gap fetches /events?after_sequence=N

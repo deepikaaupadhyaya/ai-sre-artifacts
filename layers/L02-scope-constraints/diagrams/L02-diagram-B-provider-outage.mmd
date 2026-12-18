@@ -1,0 +1,16 @@
+flowchart TD
+    C["Model call"] --> OK{"Response within<br/>task timeout?"}
+    OK -->|yes| N["Continue investigation"]
+    OK -->|no| R["Retry: exponential backoff + jitter<br/>bounded attempts"]
+    R -->|recovered| N
+    R -->|repeated failure| CB["Circuit breaker OPEN<br/>stop calling this provider"]
+    CB --> FB{"Pre-tested fallback provider<br/>AND data policy allows it?"}
+    FB -->|yes| N
+    FB -->|no| DEG["Degraded mode<br/>keep ingesting, collecting evidence,<br/>rule-based correlation, notifying"]
+    DEG --> SAVE["Persist state:<br/>evidence, completed stages,<br/>hypotheses, pending tasks"]
+    SAVE --> REP["Partial report:<br/>facts + 'AI analysis unavailable'"]
+    REP --> SEV{"Critical incident?"}
+    SEV -->|yes| ESC(["Page on-call now<br/>never wait on the model"])
+    SEV -->|no| WAIT["Queue for resume"]
+    CB -. "half-open probe succeeds" .-> RES["Resume from last<br/>completed stage"]
+    WAIT --> RES

@@ -1,0 +1,34 @@
+flowchart TB
+    ENG["Engineers"] --> IFACE["CLI + HTTP API<br/>optional thin read-only view"]
+    subgraph ORG["One engineering organization · single tenant, tenant-ready"]
+        subgraph PLAT["AI SRE platform · modular monolith, containerized"]
+            API["API process"] --> WK["Worker process<br/>async investigations"]
+            API --> DB[("Incident store<br/>provisional: PostgreSQL")]
+            WK --> DB
+            WK --> GW["Model gateway"]
+            WK --> POL["Execution policy check<br/>independent of model"]
+        end
+        subgraph SRC["Existing systems · READ-ONLY access"]
+            OBS["Logs · metrics · traces · alerts"]
+            DEP["Deploy history · source repo"]
+            CAT["Service catalog · ownership"]
+        end
+        subgraph SBX["Disposable sandbox · no prod credentials · auto-destroyed"]
+            T["Apply repair + run tests"]
+        end
+        PR["Validation report + patch<br/>as change request"]
+        HUM{{"Human review"}}
+        PROD["Production"]
+    end
+    IFACE --> API
+    SRC -->|"alerts + deploy events"| API
+    WK -->|"read only"| SRC
+    POL --> T --> PR --> HUM
+    GW --> LLM["Model providers<br/>Claude · ChatGPT · open-source via Tinker"]
+    WK -. "NO write access" .-x PROD
+    T -. "network blocked" .-x PROD
+
+    classDef ro fill:#e5f4ea,stroke:#15803d,color:#16202a
+    classDef danger fill:#fdeee4,stroke:#c2410c,color:#16202a
+    class OBS,DEP,CAT ro
+    class PROD,HUM danger

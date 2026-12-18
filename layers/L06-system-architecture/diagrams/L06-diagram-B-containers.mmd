@@ -1,0 +1,41 @@
+flowchart TB
+    CL["Monitoring system · engineers · approvers"] -->|HTTPS| API
+
+    subgraph APP["One codebase · modular monolith · separate entrypoints"]
+        API["DU-01 API<br/>FastAPI + Uvicorn<br/>authN · authZ · scope pin · validate · persist · 202"]
+        RELAY["DU-02 Outbox relay"]
+        WRK["DU-03 Investigation worker<br/>evidence · retrieval · analysis · model gateway<br/>evaluation · repair planning"]
+        VER["DU-04 Trusted verifier<br/>sandbox control · harness · attestation"]
+        APPR["DU-06 Approval<br/>authorization records · signing"]
+        REC["DU-08 Recovery verifier<br/>read-only health checks"]
+        DSP["DU-07 Trusted dispatcher<br/>later phase (A5 D-1)"]
+    end
+
+    SBX["DU-05 Sandbox<br/>microVM per job · no creds · no network"]
+    PG[("PostgreSQL<br/>system of record: incidents, evidence refs,<br/>diagnoses, approvals, audit, outbox")]
+    TMP[("Temporal service + its own persistence<br/>workflow progress only")]
+    OBJ[("Object store<br/>large artifacts by hash")]
+    LLM["Model providers"]
+    REL["v1: CI / release pipeline<br/>human applies"]
+
+    API -->|SQL txn: incident + outbox row| PG
+    RELAY -->|read outbox| PG
+    RELAY -->|start workflow / signal| TMP
+    TMP -->|task queues| WRK
+    TMP --> VER
+    TMP --> REC
+    TMP -.-> DSP
+    WRK --> PG
+    WRK --> OBJ
+    WRK -->|HTTPS, egress allowlist| LLM
+    VER -->|launch job by patch hash| SBX
+    SBX -->|bounded result file| VER
+    API -->|approval decision recorded| APPR
+    APPR -->|signal| TMP
+    APPR --> REL
+    DSP -.-> REL
+
+    classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
+    classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
+    class DSP later
+    class SBX untrusted

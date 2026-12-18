@@ -1,0 +1,5 @@
+flowchart LR
+    F["Observed facts<br/>deploy at 12:58<br/>config exception at 13:00<br/>500s rising"] -->|support or contradict| H["AI hypotheses<br/>new config value invalid<br/>status: active / rejected / superseded"]
+    H --> D["Human decision<br/>restore previous config<br/>who approved, when"]
+    D --> X["Executed action<br/>what actually ran"]
+    X --> V["Verified outcome<br/>successful responses<br/>confirmed by independent checks"]

@@ -1,0 +1,27 @@
+flowchart LR
+    subgraph Z4["Z4 Untrusted compute"]
+        SBX["Sandbox<br/>generated code"]
+    end
+    subgraph Z5a["Trusted verification"]
+        VER["Verifier<br/>reproduces + signs attestation"]
+    end
+    subgraph Z5["Z5 Approval"]
+        APP{{"Approval service<br/>signs approval bound to action hash"}}
+    end
+    HUM["Human approver<br/>step-up MFA"]
+    subgraph Z7["Z7 Privileged execution"]
+        DSP["Trusted dispatcher (later phase)<br/>fetches records by ID · recomputes hash"]
+        REL["v1: release process<br/>human applies approved hash"]
+    end
+    SBX -->|"bounded output = untrusted claim"| VER
+    VER -->|"valid, unexpired, hash-bound attestation"| APP
+    HUM -->|decision| APP
+    APP -->|"action ID, never a command"| DSP
+    APP --> REL
+    SBX -. "NO PATH · network policy + identity" .-x DSP
+    SBX -. "NO PATH" .-x APP
+
+    classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
+    classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
+    class SBX untrusted
+    class DSP later

@@ -1,0 +1,25 @@
+flowchart TD
+    S(["Submission<br/>API · CLI · monitoring"]) --> AU["Authenticate · authorize · validate<br/>FR-001, FR-007"]
+    AU --> DD{"Duplicate or related?<br/>FR-005, FR-006"}
+    DD -->|duplicate| ATT["Attach to existing incident<br/>count++ · no new page"]
+    DD -->|new| P["Persist incident + outbox event<br/>FR-002, FR-003"]
+    P --> ACK(["Acknowledge with ID<br/>NFR-P1"])
+    P --> PG["Page on fast path (P0/P1)<br/>NFR-004"]
+    P --> Q["Priority queue · worker lease<br/>NFR-007, NFR-017"]
+    Q --> EV["Evidence collection<br/>FR-008"]
+    EV --> DG["Diagnosis: deterministic stage → hypotheses<br/>→ claim verification → ranking<br/>FR-009, FR-010, FR-011"]
+    DG -->|inconclusive| INC["Inconclusive record + handoff<br/>FR-012"]
+    DG -->|accepted by human| PT["Patch in sandbox → tests → PR<br/>FR-013, FR-014"]
+    PT --> RV{{"Human review + approval<br/>bound to commit hash · FR-015"}}
+    RV --> HUM["v1: human applies the change<br/>through the normal release process"]
+    RV -. later phase .-> EX["Platform-executed canary rollout<br/>+ auto-rollback · FR-016"]
+    HUM --> VR["Recovery verification<br/>FR-017"]
+    EX -.-> VR
+    VR --> CL{{"Human confirms closure"}}
+    X(["Cancel at any point<br/>FR-018"]) -.-> Q
+    TL[("Append-only timeline<br/>FR-019")]
+
+    classDef gate fill:#fdeee4,stroke:#c2410c,color:#16202a
+    classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
+    class RV,CL gate
+    class EX later

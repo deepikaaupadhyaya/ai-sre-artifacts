@@ -1,0 +1,26 @@
+flowchart TD
+    A["1. Receive alert<br/>HTTP 500s detected"] --> B["2. Validate incident<br/>severity and user impact"]
+    B -->|false positive| FP(["Human dismisses"])
+    B --> C["3. Identify ownership<br/>page owning team / on-call"]
+    C --> D["4. Collect evidence<br/>logs, metrics, traces,<br/>deploys, config changes"]
+    D --> E["5. Diagnose<br/>ranked hypotheses with<br/>supporting and contradicting evidence"]
+    E -->|evidence insufficient| ESC(["Escalate to engineer<br/>state what is unknown"])
+    E --> H1{{"HUMAN GATE 1<br/>validate root cause"}}
+    H1 -->|rejected| D
+    H1 --> F["6. Plan remediation<br/>options, risk, rollback,<br/>success criteria"]
+    F --> T["Test proposed change<br/>in a disposable environment"]
+    T -->|tests fail| F
+    T --> H2{{"HUMAN GATE 2<br/>approve exact change"}}
+    H2 -->|declined| F
+    H2 --> G["7. Execute approved change<br/>narrow scope first"]
+    G --> V["8. Verify recovery independently<br/>before/after metrics, user path,<br/>original error gone"]
+    V -->|still failing or new failure| R{{"HUMAN GATE 3<br/>approve rollback or reinvestigate"}}
+    R --> D
+    V -->|ambiguous| H3{{"HUMAN GATE 4<br/>accept or reject verdict"}}
+    H3 --> M
+    V -->|verified| M["9. Monitor stability<br/>soak window"]
+    M --> H4{{"HUMAN GATE 5<br/>confirm closure"}}
+    H4 --> Z["10. Close incident<br/>report and lessons"]
+
+    classDef gate fill:#fdeee4,stroke:#c2410c,color:#16202a
+    class H1,H2,H3,H4,R gate

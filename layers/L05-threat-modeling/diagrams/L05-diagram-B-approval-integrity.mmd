@@ -1,0 +1,23 @@
+flowchart TD
+    P["Model proposal<br/>typed action, untrusted"] --> V1{"Output gate<br/>valid schema + semantics?<br/>(Q5.5)"}
+    V1 -->|no, after ≤ 2 retries| MT["diagnosis_unavailable<br/>manual triage"]
+    V1 -->|yes| H["Canonical action + SHA-256 action hash<br/>patch digest · base commit · target IDs · scope (Q5.8)"]
+    H --> VR["Verifier: clean rebuild + trusted tests<br/>signed attestation (Q5.19)"]
+    VR --> AP{{"Authorized approver<br/>step-up MFA · not the requester<br/>4-eyes if high risk (Q5.7)"}}
+    AP --> SIG["Signed approval record<br/>action hash · attestation ID · expiry · single use"]
+    SIG --> CHK{"Pre-apply checks (Q5.27)<br/>fetch by ID · verify signature<br/>recompute hash · not expired / consumed / revoked<br/>authority + scope + base state still valid"}
+    CHK -->|any check fails| BLK["Block · invalidate approval<br/>alert human · keep evidence"]
+    CHK -->|all pass| AP1["v1: human applies through release process<br/>deployed commit = approved hash<br/>(D-1, D-6)"]
+    CHK -.->|later phase| EX["Executor: claim idempotency key<br/>write in_flight record, then act (Q5.10, Q5.18)"]
+    EX -.->|crash / timeout| REC{"Reconcile with system of record<br/>(Q5.11)"}
+    REC -.->|proved done| OK
+    REC -.->|proved not done| EX
+    REC -.->|unknown / partial| ESC["Do not re-run · escalate to human"]
+    AP1 --> OK["Independent recovery verification<br/>(A4 FR-017)"]
+    EX -.-> OK
+    OK --> L[("Audit chain link: outcome (Q5.20)")]
+
+    classDef gate fill:#fdeee4,stroke:#c2410c,color:#16202a
+    classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
+    class AP,CHK gate
+    class EX,REC,ESC later

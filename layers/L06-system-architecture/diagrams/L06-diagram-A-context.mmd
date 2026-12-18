@@ -1,0 +1,16 @@
+flowchart LR
+    MON["Monitoring system"] -->|signed alert · HTTPS| SYS
+    ENG["On-call engineer"] -->|CLI / API · start, review, status| SYS
+    APR["Authorized approver"] -->|review + approve specific action| SYS
+    IDP["Identity provider"] -->|authenticated identities| SYS
+    SYS(["AI SRE platform"])
+    SYS -->|scoped read queries| OBS["Observability systems<br/>logs · metrics · traces · errors"]
+    SYS -->|read code + history| SRC["Source repositories"]
+    SYS -->|read deploy history| DEP["Deployment systems / CI"]
+    SYS -->|retrieve runbooks| KNO["Knowledge sources"]
+    SYS -->|sanitized inference requests| LLM["Model providers<br/>Claude · ChatGPT · Tinker (lower priority)"]
+    SYS -->|updates + escalations| NOT["Notification systems"]
+    SYS -. "approved change handed to release process<br/>human applies (v1)" .-> TGT["Target environment<br/>order-service"]
+
+    classDef sys fill:#e8f0fe,stroke:#1a56db,color:#16202a
+    class SYS sys

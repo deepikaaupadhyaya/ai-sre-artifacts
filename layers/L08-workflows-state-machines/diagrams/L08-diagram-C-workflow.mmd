@@ -1,0 +1,22 @@
+flowchart TD
+    S(["InvestigationWorkflow<br/>id = investigation-{investigation_id}<br/>queue: investigation"]) --> L["load_incident · repository"]
+    L --> T1["transition RECEIVED → INVESTIGATING · repository"]
+    T1 --> E{{"parallel · evidence queue"}}
+    E --> E1["collect_logs"] & E2["collect_metrics"] & E3["collect_traces"] & E4["collect_deploy_history"] & E5["retrieve_runbooks"]
+    E1 & E2 & E3 & E4 & E5 --> J["join → ANALYZING"]
+    J --> H["generate_hypotheses · analysis"]
+    H --> V["evaluate_diagnosis · analysis"]
+    V -->|supported| D["DIAGNOSED → plan_remediation / generate_patch · analysis"]
+    V -->|not supported| INC["INCONCLUSIVE → more evidence or ESCALATED"]
+    D --> VP["verify_patch · verification (sandbox)"]
+    VP -->|fail| D
+    VP -->|pass| RA["request_approval · repository<br/>AWAITING_APPROVAL"]
+    RA --> W{"durable wait: approval signal<br/>vs timer (NFR-015)"}
+    W -->|approved| AP["APPROVED → v1: release hand-off<br/>human applies · release_record"]
+    W -->|rejected| RJ["route by reason → REMEDIATION_PLANNING or ESCALATED"]
+    W -->|timer| ESC["escalate once, shorter timer<br/>then EXPIRED → ESCALATED"]
+    AP --> RC["reconcile_release · repository (read-only)"]
+    RC --> VR["verify_recovery · verification<br/>VERIFYING_RECOVERY"]
+    VR -->|RECOVERED| RS["RESOLVED · await human closure"]
+    VR -->|other| BK["INVESTIGATING / REMEDIATION_PLANNING / ESCALATED"]
+    X["cancel request (signal / Temporal cancel)"] -.-> CN["cleanup in shielded scope<br/>investigation CANCELLED"]

@@ -1,0 +1,13 @@
+flowchart TD
+    ALERT(["Alert"]) --> COMMON["Common evidence package<br/>impact · timeline · logs · metrics · traces ·<br/>deploy + config history · dependency health ·<br/>telemetry quality"]
+    COMMON --> A["Incident A<br/>config diff · when each instance loaded it ·<br/>pool metrics · old vs new config instances"]
+    COMMON --> B["Incident B<br/>source diff · stack traces · failing endpoint ·<br/>old vs new version · reproduce"]
+    COMMON --> C["Incident C<br/>external checks · telemetry coverage ·<br/>monitoring health · safe read-only diagnostics"]
+    A --> HA["Hypothesis: config caused 500s"]
+    B --> HB["Hypothesis: code change broke payment call"]
+    C --> HC["No hypothesis survives<br/>root cause not established"]
+    HA --> V{"Supported by mechanism,<br/>scope and intervention?"}
+    HB --> V
+    V -->|yes| R["Recommend revert / rollback / fix forward<br/>human approval · verify recovery"]
+    V -->|no| ESC
+    HC --> ESC(["Stop and escalate<br/>with complete brief"])
