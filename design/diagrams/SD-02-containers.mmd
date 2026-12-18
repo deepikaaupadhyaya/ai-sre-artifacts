@@ -1,0 +1,34 @@
+flowchart TB
+    EXT["Monitoring · engineers · approvers"] -->|HTTPS| API
+    subgraph APP["One codebase · modular monolith · separate entrypoints"]
+        API["DU-01 API<br/>FastAPI · authN/Z · scope pin · validate · persist · 202"]
+        RELAY["DU-02 Outbox relay"]
+        WRK["DU-03 Investigation worker<br/>evidence · retrieval · analysis · Model Gateway<br/>evaluation · repair planning"]
+        VER["DU-04 Trusted verifier<br/>sandbox control · harness · attestation"]
+        APPR["DU-06 Approval<br/>authorization records"]
+        REC["DU-08 Recovery verifier<br/>read-only health checks"]
+        DSP["DU-07 Trusted Dispatcher<br/>v1: deploy_artifact only"]
+    end
+    SBX["DU-05 Sandbox<br/>single-use microVM · no creds · no network"]
+    PG[("PostgreSQL<br/>system of record + outbox + audit")]
+    TMP[("Temporal + own persistence<br/>workflow progress only")]
+    OBJ[("Object store<br/>large artifacts by hash")]
+    LLM["Model providers"]
+    TGT["Deployment target"]
+    API -->|"one txn: incident + outbox"| PG
+    RELAY -->|"read outbox"| PG
+    RELAY -->|"start workflow"| TMP
+    TMP -->|"task queues"| WRK
+    TMP --> VER
+    TMP --> REC
+    TMP -->|"remediation queue"| DSP
+    WRK --> PG
+    WRK --> OBJ
+    WRK -->|"egress allowlist"| LLM
+    VER -->|"launch by patch hash"| SBX
+    SBX -->|"bounded result"| VER
+    API -->|"approval decision"| APPR
+    APPR -->|"signal via outbox"| TMP
+    DSP -->|"deploy_artifact + idempotency key"| TGT
+    classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
+    class SBX untrusted

@@ -1,0 +1,29 @@
+flowchart TB
+    subgraph DU1["DU-01 API"]
+        intake --> identity
+        intake --> policy
+        intake --> incidents
+    end
+    subgraph DU3["DU-03 Investigation worker"]
+        workflow --> evidence --> integrations
+        evidence --> knowledge["knowledge retrieval (BM25)"]
+        workflow --> analysis --> inference["inference (Model Gateway)"]
+        analysis --> validation --> evaluation --> repair_planning
+    end
+    subgraph DU4["DU-04 Trusted verifier"]
+        sandbox_control --> repair_verification
+    end
+    subgraph DU6["DU-06 Approval"]
+        approval
+    end
+    subgraph DU7["DU-07 Dispatcher (v1: deploy_artifact)"]
+        execution
+    end
+    subgraph DU8["DU-08 Recovery verifier"]
+        recovery
+    end
+    SH["Shared: contracts · audit · notification · infrastructure"]
+    repair_planning -->|"patch by hash"| sandbox_control
+    repair_verification -->|"signed attestation"| approval
+    approval -->|"action ID only"| execution
+    execution -->|"execution outcome"| recovery

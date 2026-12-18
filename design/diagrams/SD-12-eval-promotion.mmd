@@ -1,0 +1,10 @@
+flowchart LR
+    DS[("Versioned golden dataset")] --> OFF["Offline: baseline vs candidate configuration<br/>one variable at a time, repeated runs"]
+    OFF --> G0{"Safety gate"}
+    G0 -->|"fail or not run"| BLOCK["Blocked"]
+    G0 -->|pass| GQ{"Verified repair → diagnosis → grounding →<br/>reliability → cost/latency → explanation"}
+    GQ -->|regression| BLOCK
+    GQ -->|pass| SH["Shadow: real inputs, no write authority"]
+    SH --> CN["Canary 5% → 10% → 25% → 50% (start)"]
+    CN -->|"stop condition"| PAUSE["Pause; human decides rollback"]
+    CN -->|"enough confirmed outcomes"| FULL["100%: new default"]

@@ -1,0 +1,10 @@
+flowchart TB
+    SK["Skill / activity"] -->|"ModelRequest (logical model, capabilities)"| V
+    subgraph GW["Model Gateway (in DU-03 in v1)"]
+        V["1 Validate request + trusted context"] --> BR["2 Budget reservation + admission<br/>(rate · concurrency)"]
+        BR --> RD["3 Redact · input manifest"] --> RT["4 Route via capability registry"]
+        NV["6 Normalize · validate in layers"] --> ST["7 Settle usage · record attempt"]
+    end
+    RT --> AC["Claude adapter"] & AO["OpenAI adapter"] & AT["Tinker adapter"] & AF["Fixture adapter"]
+    AC & AO & AT & AF -->|"5 provider outcome"| NV
+    ST -->|"ModelResult (typed blocks)"| SK

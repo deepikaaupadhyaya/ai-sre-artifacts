@@ -1,0 +1,12 @@
+flowchart LR
+    O["Observe<br/>typed tool calls → evidence"] --> AN["Analyze<br/>hypotheses with supporting +<br/>contradicting evidence"]
+    AN --> DE["Decide<br/>typed DecisionProposal"]
+    DE --> ACT["Act<br/>validate · authorize · run tool"]
+    ACT --> EV{"Evaluate<br/>progress · budget · stop rules"}
+    EV -->|continue| O
+    EV -->|"PROPOSE_DIAGNOSIS"| DG["Diagnoser"]
+    DG --> CR["Critic (separate model + rules)"]
+    CR -->|"REVISE / REQUEST_EVIDENCE<br/>(≤ 2 rounds)"| DG
+    CR -->|ACCEPT| HUM["Human confirmation"]
+    CR -->|"ESCALATE / REJECT / INCONCLUSIVE"| ESC["Explicit outcome + hand-off packet"]
+    EV -->|"bound hit / no progress"| ESC

@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    participant M as Monitoring
+    participant A as API (DU-01)
+    participant P as PostgreSQL
+    participant R as Outbox relay
+    participant W as Workflow (Temporal)
+    participant I as Investigation worker
+    participant H as Engineer / approver
+    participant V as Trusted verifier + sandbox
+    participant D as Trusted Dispatcher
+    participant T as Target
+    participant RV as Recovery verifier
+    M->>A: POST /api/v1/incidents (signed, Idempotency-Key)
+    A->>P: one txn: incident + investigation + event + outbox
+    A-->>M: 202 Accepted (incident_id, status_url)
+    R->>P: claim due outbox row
+    R->>W: start investigation-{investigation_id}
+    W->>I: collect evidence (parallel) → hypotheses → diagnose → Critic
+    I-->>W: diagnosis (ACCEPT) or INCONCLUSIVE / ESCALATE
+    W->>H: human confirms diagnosis
+    W->>I: plan remediation, generate patch revision
+    W->>V: verify patch in fresh microVM (reproduce, regress, scan)
+    V-->>W: signed attestation
+    W->>H: approval request (immutable package, action_digest)
+    H->>A: decisions (quorum, any rejection vetoes)
+    A->>P: decision + outbox → signal to workflow
+    W->>D: execute_action(action_revision_id)
+    D->>P: reload, recompute digest, revalidate, claim, write-ahead
+    D->>T: deploy_artifact(digest, expected_revision, Idempotency-Key)
+    T-->>D: applied (or unknown → reconcile)
+    W->>RV: verify recovery (stabilization + ≥ 15 min window)
+    RV-->>W: VERIFIED / FAILED / INCONCLUSIVE
+    W->>H: RESOLVED → human confirms closure → CLOSED

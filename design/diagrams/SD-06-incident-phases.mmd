@@ -1,0 +1,28 @@
+stateDiagram-v2
+    direction TB
+    [*] --> RECEIVED
+    RECEIVED --> INVESTIGATING : investigation claimed
+    RECEIVED --> DEGRADED : artifact store unavailable
+    DEGRADED --> INVESTIGATING : store recovered
+    DEGRADED --> ESCALATED : timeout
+    INVESTIGATING --> ANALYZING : evidence collected or gaps recorded
+    ANALYZING --> DIAGNOSED : independent evaluation supports diagnosis
+    ANALYZING --> INCONCLUSIVE : diagnosis requirements not met
+    INCONCLUSIVE --> INVESTIGATING : new evidence / reinvestigation
+    DIAGNOSED --> REMEDIATION_PLANNING : remediation appropriate and in scope
+    REMEDIATION_PLANNING --> VERIFYING : immutable repair artifact produced
+    VERIFYING --> REMEDIATION_PLANNING : rework required
+    VERIFYING --> AWAITING_APPROVAL : verification + safety gates pass
+    AWAITING_APPROVAL --> APPROVED : quorum met, no veto
+    AWAITING_APPROVAL --> REMEDIATION_PLANNING : rejected with rework reason
+    AWAITING_APPROVAL --> ESCALATED : rejected / expired after escalation
+    APPROVED --> REMEDIATING : execution guards revalidated
+    REMEDIATING --> VERIFYING_RECOVERY : action outcome established
+    VERIFYING_RECOVERY --> RESOLVED : VERIFIED + resolution gate
+    VERIFYING_RECOVERY --> INVESTIGATING : FAILED, diagnosis doubted
+    VERIFYING_RECOVERY --> REMEDIATION_PLANNING : FAILED, new fix possible
+    VERIFYING_RECOVERY --> ESCALATED : 2nd FAILED, or INCONCLUSIVE
+    ESCALATED --> INVESTIGATING : authorized reinvestigation
+    RESOLVED --> INVESTIGATING : reopened
+    RESOLVED --> CLOSED : human confirms closure
+    CLOSED --> [*]

@@ -1,0 +1,16 @@
+stateDiagram-v2
+    direction LR
+    [*] --> PROPOSED
+    PROPOSED --> AWAITING_AUTHORIZATION : verified, approval requested
+    AWAITING_AUTHORIZATION --> AUTHORIZED : quorum met
+    AWAITING_AUTHORIZATION --> REJECTED
+    AWAITING_AUTHORIZATION --> EXPIRED
+    AUTHORIZED --> APPLYING : guards pass + atomic claim
+    AUTHORIZED --> EXPIRED : validity lapsed
+    APPLYING --> APPLIED
+    APPLYING --> FAILED : verified no effect
+    APPLYING --> PARTIALLY_APPLIED
+    APPLYING --> OUTCOME_UNKNOWN : timeout / crash / no confirmation
+    OUTCOME_UNKNOWN --> APPLIED : reconciled
+    OUTCOME_UNKNOWN --> FAILED : reconciled NOT_APPLIED
+    OUTCOME_UNKNOWN --> PARTIALLY_APPLIED : reconciled PARTIAL

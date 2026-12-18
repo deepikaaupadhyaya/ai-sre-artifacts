@@ -1,0 +1,27 @@
+flowchart LR
+    subgraph UNT["Untrusted"]
+        SRCX["Logs · traces · tickets · error text"]
+        MOD["AI model<br/>proposals only"]
+        SBX2["Sandbox<br/>assume compromised"]
+    end
+    subgraph TCB["Trusted to enforce (deterministic)"]
+        ING["Ingestion: sanitize · label · redact"]
+        OUT["Output gate: strict parse · schema · secret scan"]
+        GW["Tool gateway: typed read-only tools<br/>on-behalf-of creds · per-call authZ"]
+        VERX["Verifier: owns tests · attestation"]
+        APPX{{"Approval service<br/>quorum + veto · bound to action_digest"}}
+        DSPX["Trusted Dispatcher<br/>reload by ID · recompute digest · revalidate"]
+        AUD[("Append-only audit chain")]
+    end
+    PROD["Production<br/>read-only to the agent"]
+    SRCX --> ING --> MOD --> OUT
+    OUT -->|"validated tool requests"| GW --> PROD
+    OUT -->|"patch proposal"| SBX2 -->|"untrusted evidence"| VERX --> APPX
+    HUM["Human approver<br/>step-up MFA"] --> APPX
+    APPX -->|"action ID, never a command"| DSPX -->|"deploy_artifact"| PROD
+    SBX2 -. "NO PATH" .-x DSPX
+    GW -.-> AUD
+    APPX -.-> AUD
+    DSPX -.-> AUD
+    classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
+    class SRCX,MOD,SBX2 untrusted

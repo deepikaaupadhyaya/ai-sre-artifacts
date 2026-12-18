@@ -10,6 +10,8 @@
 
 > **Amended after L12 (2026-12-18, A12 D-1, D-13).** Two health endpoints added: `/health/startup` and `/health/dependencies` (operators only). A generic `artifact_references` table (owner_type / owner_id) is allowed for artifact pinning. See D-21 and D-22.
 
+> **Amended (2026-12-18, consistency pass for the AISRE System Design v0.1).** The Q7.39 human role list is superseded by A11 D-10. See D-23.
+
 > **Layer focus (worksheet):** every object the platform and the agent produce must have a defined structure, an owner and an identity. If it cannot be stored, referenced and replayed, it is not yet designed.
 
 **Conventions used throughout:**
@@ -846,7 +848,7 @@ Builds on A5 SC-1 to SC-4 and A6 §6.7. Authentication answers "who is calling";
 
 - **Token validation:** signature, `iss`, `aud`, `sub`, `exp`, `nbf`, scopes, organization context, allowed algorithms. Opaque tokens are introspected.
 - **Authorization layers:** RBAC + resource-based + attribute/context policy, which guards against broken object-level authorization.
-- **Human permission matrix (Q7.39):** Viewer, SRE Engineer, Approver, Security Auditor, as listed in the answer; "directly execute a production action through AI SRE" is No for every role. It is proposed and must be validated with the organization (A5-1).
+- **Human permission matrix (Q7.39):** Viewer, SRE Engineer, Approver, Security Auditor, as listed in the answer; "directly execute a production action through AI SRE" is No for every role. It is proposed and must be validated with the organization (A5-1). **Superseded (D-23):** the role set is A11 D-10 (A5 roles + read-only Auditor).
 - **Separation of duties:** holding several roles never satisfies an independent-approval requirement twice.
 - **Workload matrix:** as in Q7.39; no internal service is trusted just because it is inside the network.
 
@@ -1357,6 +1359,7 @@ data: { …CloudEvents envelope, sanitized timeline projection… }
 | D-20 | Layer 11 (A11 D-6) uses the Q11.88 verdict names. | **Amended after L11:** `VerificationRun.outcome` = **VERIFIED, FAILED, INCONCLUSIVE**. Partial recovery and regression = FAILED. Event names unchanged. Amends D-15. (Deepika, 2026-12-18) |
 | D-21 | Layer 12 (A12 D-1, Q12.21) adds startup and dependency health checks. | **Amended after L12:** `/health/startup` and `/health/dependencies` (operators only) added to `/health/live`, `/health/ready`, `/metrics`. Amends D-6. (Deepika, 2026-12-18) |
 | D-22 | Layer 12 (A12 D-13, Q12.48) pins referenced artifacts with a generic `artifact_references` table. | **Amended after L12:** allowed as an exception to the typed-reference rule; an artifact is protected while it has an unreleased reference; reference creation and deletion checks use transactional locking. (Deepika, 2026-12-18) |
+| D-23 | Q7.39 role list (Viewer, SRE Engineer, Approver, Security Auditor) differs from A5 and A11. | **A11 D-10 applies:** A5 roles + read-only Auditor. No new decision. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 

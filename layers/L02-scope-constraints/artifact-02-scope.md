@@ -8,6 +8,8 @@
 
 > **Amended after L11 (2026-12-18, A11 D-1, D-2, D-16).** The non-goal "production write access for the platform" is lifted for one action: a separate Trusted Dispatcher deploys an approved build (`deploy_artifact`) in v1, only after human approval. The worker, the model and the sandbox still have no production write access. See D-12.
 
+> **Amended (2026-12-18, consistency pass for the AISRE System Design v0.1).** The §2.3 endpoint list is superseded by A7 §7.4; the §2.4 50 / 80 / 100% spend steps are superseded by A4 NFR-006. See D-13.
+
 > **Layer rule (worksheet):** constraints come before technology. Set the boundaries, budgets and assumptions before choosing any tool. Where the log names a product, this artifact keeps only the products the worksheet's own questions name (PostgreSQL in Q2.21, Kubernetes in Q2.9) and records them as **provisional**. Every other product name is replaced by the role it plays, and final selection happens in Layer 6 (Q6.23–Q6.33, the candidate-stack ADRs).
 
 ## Section tracker
@@ -207,7 +209,7 @@ These match A1's hard prohibitions.
   - `POST /incidents/{id}/recommendations`
   - `POST /incidents/{id}/verify`
   - `GET /incidents/{id}/timeline`
-- Exact contracts are defined in Layer 7.
+- Exact contracts are defined in Layer 7. **Superseded (D-13):** the v1 API is the one in A7 §7.4, under `/api/v1/`; the list above is the Layer 2 sketch.
 - Required in v1 even without a dashboard:
   - authentication and access control by role,
   - audit logs,
@@ -328,6 +330,7 @@ These match A1's hard prohibitions.
   - at 50% of budget: continue,
   - at 80%: prioritize the remaining tasks,
   - at 100%: stop optional calls and write up findings,
+  - **Superseded (D-13):** the enforced order is A4 NFR-006 (50% warn → 70% cheaper model → 85% stop optional work → soft limit: human → hard limit: stop).
   - budget exhausted with the cause still unclear: **escalate**.
 - The platform never claims a root cause because the money ran out, and never silently stops a critical investigation.
 - Judge cost against quality: **cost per *successful* investigation = total model spend ÷ number of successful investigations**.
@@ -594,6 +597,7 @@ All nine reviewed by the team (Deepika, 2026-12-17). D-1 and D-3 are left open.
 | D-10 | A5 (Q5.6, Q5.13, Q5.24) requires on-behalf-of credentials; §2.1 said read-only least-privilege credentials per source. | §2.1 updated: delegated per-requester (on-behalf-of), read-only, short-lived, scoped credentials (A5 D-3). |
 | D-11 | D-1 left the implementation language open. A6 (Layer 6) builds on Python throughout (FastAPI, Temporal Python SDK, uv). | **Python** chosen; closes D-1 (A6 D-6, ADR-025). |
 | D-12 | Layer 11 (A11 D-1, D-2, D-16) brings platform execution into v1. | **Amended after L11:** the §2.6 non-goal "production write access for the platform" is narrowed. A separate Trusted Dispatcher may deploy an approved build (`deploy_artifact`) after human approval. Worker, model and sandbox keep no production write access (§2.3 execution boundary unchanged). (Deepika, 2026-12-18) |
+| D-13 | §2.3 endpoint list and §2.4 spend steps were never updated after A7 §7.4 and A4 NFR-006. | **Marked superseded:** API per A7 §7.4 (`/api/v1/`); spend order per A4 NFR-006. No new decision. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 

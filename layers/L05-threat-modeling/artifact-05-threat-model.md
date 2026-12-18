@@ -8,6 +8,8 @@
 
 > **Amended after L11 (2026-12-18, A11 D-1, D-2, D-16).** The Production Execution Controller (= the A6/A11 Trusted Dispatcher) is in v1 for one operation, `deploy_artifact`, and only after human approval. The human release path is removed. Executor controls below (SC-23, SC-26, SC-27, ST-11, ST-12, audit link 6) now apply to that v1 operation. Automatic rollback and other production operations stay later phase. The v1 subset of heavy controls (SC-24, SC-25a, U5-1) is still decided in L13 (A11 D-4). See D-8.
 
+> **Amended (2026-12-18, consistency pass for the AISRE System Design v0.1).** Roles now follow A11 D-10 (A5 roles + read-only Auditor). See D-9.
+
 > **Layer focus (worksheet):** establish trust boundaries before allowing any AI-generated action. Treat every input the model reads as potentially hostile until shown otherwise.
 
 **Naming (D-5).** Components are named by role. Where the answers name a tool, it appears as an example, e.g. "microVM (e.g. Firecracker, Kata)". Final tool choices are made in Layer 6.
@@ -291,7 +293,7 @@ The dispute questions (who authorized, was it what they approved, who executed, 
 | SC-3 | **Resource-level authorization: RBAC + ABAC** (owning team, on-call, environment, change class) checked against the live source at every privileged step: submission, evidence, incident view, patch download, approval, execution. Policy decision and enforcement points at the API, tool gateway, approval workflow and executor. For the MVP these can be logical modules. 401 / 403 / uniform 404 | | Q5.6, Q5.22 |
 | SC-4 | **Pinned scope**: canonical service IDs and environments fixed and signed at incident creation. Text in logs, prompts or model output never extends it. Extension only through the owner's time-limited grant (new signed scope version). Cross-service traces and shared logs filtered before context. Break-glass needs a named approver, a time limit and review, never the model | | Q5.6, Q5.22, Q5.24 |
 
-The permission matrix in Q5.22 (Viewer, Engineer, On-call SRE, Service owner, Production approver, Platform administrator, Execution controller) is proposed and must be validated with the organization (A5-1).
+The permission matrix in Q5.22 (Viewer, Engineer, On-call SRE, Service owner, Production approver, Platform administrator, Execution controller) is proposed and must be validated with the organization (A5-1). **Current roles (D-9, A11 D-10):** the A5 roles plus a read-only Auditor; no role executes production actions directly; only the Trusted Dispatcher's workload identity does, per approved action.
 
 ### Untrusted input and model output
 
@@ -414,6 +416,7 @@ What remains after the controls, as stated in the answers.
 | D-6 | Q5.20 audit link 6 "Execution" is written by the executor, which is later phase. | **v1 link 6** records the human applier, the release or deploy ID, and the deployed commit or digest checked against the approved hash. Executor fields are later phase. **Amended by D-8.** |
 | D-7 | Q5.12: the group discussion called the database, sandbox and production environment "trusted". The final answer: sandbox untrusted, database split, production trusted to enforce only. | **Final answer used** (conversation log is the primary source). |
 | D-8 | Layer 11 (A11 D-1, D-2, D-16) brings platform execution into v1 and removes the human release path. | **Amended after L11:** the Production Execution Controller = Trusted Dispatcher, in v1 for `deploy_artifact` only, after human approval. SC-23, SC-26, SC-27, ST-11, ST-12 and audit link 6 apply to it in v1. Automatic rollback and other operations stay later phase. Heavy controls (D-4, U5-1) still decided in L13 (A11 D-4). Amends D-1 and D-6. (Deepika, 2026-12-18) |
+| D-9 | A5, A7 Q7.39 and A11 list different role sets. | **A11 D-10 applies:** A5 roles + read-only Auditor (A5-1 validation still pending). No new decision. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 

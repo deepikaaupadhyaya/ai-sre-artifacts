@@ -1,0 +1,21 @@
+sequenceDiagram
+    autonumber
+    participant W as Workflow (remediation queue)
+    participant D as Trusted Dispatcher
+    participant S as PostgreSQL
+    participant T as Deployment target
+    participant R as Execution Reconciler
+    W->>D: execute(action_revision_id) — reference only
+    D->>S: reload action revision + approval + attestation
+    D->>D: recompute action_digest == approved digest
+    D->>S: revalidate quorum (current authority), expiry, revocation, policy, target, freeze, conflicts
+    D->>S: atomic claim + write-ahead intent (APPLYING, idempotency key)
+    D->>T: deploy_artifact(artifact_digest, expected_current_revision, Idempotency-Key)
+    alt response received
+        T-->>D: applied / rejected
+        D->>S: APPLIED / FAILED
+    else timeout or lost response
+        D->>S: OUTCOME_UNKNOWN (never FAILED)
+        R->>T: key ledger · operation ID · deployed digest · audit
+        R->>S: reconciled verdict + attribution
+    end

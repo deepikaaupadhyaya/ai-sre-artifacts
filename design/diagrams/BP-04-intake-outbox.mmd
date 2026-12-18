@@ -1,0 +1,26 @@
+sequenceDiagram
+    participant M as Monitoring / client
+    participant API as Intake API
+    participant PG as PostgreSQL
+    participant D as Outbox dispatcher
+    participant T as Temporal
+    M->>API: POST /api/v1/incidents + Idempotency-Key
+    API->>PG: BEGIN
+    API->>PG: claim idempotency_record (ON CONFLICT DO NOTHING)
+    API->>PG: insert incident (state_version 1), external_alert, investigation
+    API->>PG: insert domain_event (incident_sequence 1) + outbox_event + outbox_delivery(temporal-start)
+    API->>PG: store response on idempotency_record
+    API->>PG: COMMIT
+    API-->>M: 202 Accepted (incident_id, investigation_id, workflow_start_status PENDING)
+    loop poll + LISTEN/NOTIFY wake-up
+        D->>PG: claim due rows FOR UPDATE SKIP LOCKED, set in_flight + lease, COMMIT
+        D->>T: StartWorkflow(id = investigation-{investigation_id}, request_id = event_id, REJECT_DUPLICATE)
+        alt started or already started
+            D->>PG: mark delivered
+        else transient error
+            D->>PG: pending, next_attempt_at = backoff + jitter
+        else permanent error
+            D->>PG: failed_permanent + alert operator
+        end
+    end
+    Note over D,T: Crash after start, before mark: lease expires, retry, same workflow ID = no-op, then delivered

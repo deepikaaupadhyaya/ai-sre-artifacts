@@ -1,0 +1,15 @@
+flowchart LR
+    subgraph HTTP["HTTP entrypoints"]
+        DU1["DU-01 API<br/>FastAPI + Uvicorn"]
+        DU6["DU-06 Approval backend"]
+    end
+    subgraph BG["Background entrypoints"]
+        DU2["DU-02 Outbox relay"]
+        DU3["DU-03 Investigation worker<br/>queues: investigation, repository,<br/>evidence, analysis"]
+        DU4["DU-04 Trusted verifier<br/>queue: verification (verify_patch)"]
+        DU8["DU-08 Recovery verifier<br/>queue: verification (verify_recovery)"]
+        DU7["DU-07 Trusted Dispatcher<br/>queue: remediation"]
+        MIG["Migration job (deploy time)"]
+    end
+    DU5["DU-05 Sandbox microVM pool<br/>dedicated, credential-free hosts"]
+    DU4 --> DU5
