@@ -5,6 +5,9 @@
 # Layer input directories
 layers/*/inputs/
 
+# Documents
+*.docx
+
 # Python
 __pycache__/
 *.py[cod]
