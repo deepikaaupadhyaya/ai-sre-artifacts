@@ -1,7 +1,6 @@
 # AI SRE — Engineering Worksheet Project
 
-From an incident alert to a verified recovery: **13 layers → 13 artifacts → 645 questions.**
-Source of truth: [`reference/AI_SRE_Engineering_Worksheet_1.pdf`](reference/AI_SRE_Engineering_Worksheet_1.pdf). Layer names and numbering follow the PDF (the class runbook's names differ slightly — the PDF wins).
+From an incident alert to a verified recovery: **13 layers → 13 artifacts
 
 ## Rules
 - Work layers **strictly in order**. A layer can't close until every artifact it's built from exists.
