@@ -1,0 +1,15 @@
+flowchart TD
+    A["Action APPLIED (or reconciled APPLIED)"] --> ST["Stabilization period"]
+    ST --> OW["Observation window ≥ 15 min<br/>longer by failure type (Q11.86)"]
+    OW --> EV{"Recovery predicates<br/>(per-service recovery contract)"}
+    EV -->|"all mandatory satisfied<br/>with trustworthy evidence"| V["VERIFIED"]
+    EV -->|"a mandatory predicate violated"| F["FAILED"]
+    EV -->|"evidence missing / stale /<br/>contradictory / insufficient"| I["INCONCLUSIVE"]
+    F --> RR{"Re-run verification once<br/>(transient?)"}
+    RR -->|passes| V
+    RR -->|"2nd consecutive FAILED"| ESC["Incident ESCALATED"]
+    F -.->|"engineer decides to reverse"| RB["Rollback = NEW action:<br/>deploy_artifact(previous verified artifact)<br/>own digest · preconditions · approval · verification"]
+    RB --> A
+    I --> ESC2["Collect more evidence or ESCALATED"]
+    V --> G{"Resolution gate:<br/>execution settled ∧ VERIFIED ∧ closure policy"}
+    G --> RES["RESOLVED → human confirms → CLOSED (A1 D-3)"]

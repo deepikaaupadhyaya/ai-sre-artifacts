@@ -6,13 +6,15 @@
 **Sources:** `inputs/conversation_log_2.docx` (Q8.1–Q8.11), `inputs/conversation_log_3.docx` (Q8.12–Q8.24), `inputs/conversation_log_4.docx` (Q8.25–Q8.39 and lifecycle tables), `inputs/conversation_log_5.docx` (Q8.40–Q8.48). The group discussion is used only for the conversation log.
 **Status:** Draft v1 · **Reviewed by:** — · **Date:** 2026-12-18
 
+> **Amended after L11 (2026-12-18, A11 D-1, D-2, D-6, D-7, D-9, D-11, D-12, D-16).** The `remediation` queue and `execute_action` (Trusted Dispatcher, `deploy_artifact` only) are **v1**. The human release hand-off, `release_record` and `reconcile_release` are removed; the reconciler checks dispatcher executions (`reconcile_execution`). Approval handling is quorum + rejection veto (was "first valid decision wins"). Recovery verdicts are VERIFIED / FAILED / INCONCLUSIVE; FAILED re-runs verification once, a second consecutive FAILED escalates. Sandbox verification timeouts follow the A11 repair caps. See D-13.
+
 > **Layer focus (worksheet):** every state and transition must be explicit.
 
 **Carried forward:**
 - **Workflow ID:** `investigation-{investigation_id}` (A7 D-1).
 - **Ordering and transitions:** `incident_sequence` orders events, `state_version` guards transitions (A7 D-2). The outbox and dispatcher start workflows (A7 §7.7).
 - **APIs:** `/api/v1/` (A7 D-5); approval decisions use `POST /api/v1/approval-requests/{id}/decisions` and cancellation uses `POST /api/v1/investigations/{id}/cancellations` (A7 §7.4, D-9).
-- **[later phase]:** platform-executed production writes (A4 D-1, A5 D-1, A6 D-2, A7 D-10). In v1 a human applies the approved change through the release process, which writes a `release_record`.
+- **Execution (D-13):** platform-executed production writes are v1 for `deploy_artifact` only, through the Trusted Dispatcher (A11 D-1, D-2). **[later phase]:** other operations and automatic rollback.
 
 ## Section tracker
 
@@ -127,20 +129,25 @@ flowchart TD
     E --> E1["collect_logs"] & E2["collect_metrics"] & E3["collect_traces"] & E4["collect_deploy_history"] & E5["retrieve_runbooks"]
     E1 & E2 & E3 & E4 & E5 --> J["join → ANALYZING"]
     J --> H["generate_hypotheses · analysis"]
-    H --> V["evaluate_diagnosis · analysis"]
+    H --> DX["diagnose_incident · analysis"]
+    DX --> V["evaluate_diagnosis (Critic) · analysis"]
     V -->|supported| D["DIAGNOSED → plan_remediation / generate_patch · analysis"]
     V -->|not supported| INC["INCONCLUSIVE → more evidence or ESCALATED"]
     D --> VP["verify_patch · verification (sandbox)"]
     VP -->|fail| D
     VP -->|pass| RA["request_approval · repository<br/>AWAITING_APPROVAL"]
     RA --> W{"durable wait: approval signal<br/>vs timer (NFR-015)"}
-    W -->|approved| AP["APPROVED → v1: release hand-off<br/>human applies · release_record"]
+    W -->|"quorum met, no veto"| AP["APPROVED → REMEDIATING<br/>execute_action · remediation<br/>Trusted Dispatcher · deploy_artifact"]
     W -->|rejected| RJ["route by reason → REMEDIATION_PLANNING or ESCALATED"]
     W -->|timer| ESC["escalate once, shorter timer<br/>then EXPIRED → ESCALATED"]
-    AP --> RC["reconcile_release · repository (read-only)"]
-    RC --> VR["verify_recovery · verification<br/>VERIFYING_RECOVERY"]
-    VR -->|RECOVERED| RS["RESOLVED · await human closure"]
-    VR -->|other| BK["INVESTIGATING / REMEDIATION_PLANNING / ESCALATED"]
+    AP -->|OUTCOME_UNKNOWN| RC["reconcile_execution · repository (read-only)"]
+    AP -->|APPLIED| VR["verify_recovery · verification<br/>VERIFYING_RECOVERY"]
+    RC -->|APPLIED| VR
+    VR -->|VERIFIED| RS["RESOLVED · await human closure"]
+    VR -->|"FAILED: re-run once"| VR2["verify_recovery again"]
+    VR2 -->|VERIFIED| RS
+    VR2 -->|"2nd FAILED"| BK["ESCALATED"]
+    VR -->|"INCONCLUSIVE / FAILED pointing elsewhere"| BK2["INVESTIGATING / REMEDIATION_PLANNING / ESCALATED"]
     X["cancel request (signal / Temporal cancel)"] -.-> CN["cleanup in shielded scope<br/>investigation CANCELLED"]
 ```
 
@@ -150,13 +157,15 @@ class InvestigationWorkflow:
     def __init__(self) -> None:
         self.phase = "RECEIVED"
         self.approval_request_id: str | None = None
-        self.decision: dict | None = None
+        self.decisions: dict[str, dict] = {}   # approver_id -> decision (A11 D-9)
 
     @workflow.signal
     def approval_decided(self, event: dict) -> None:
-        # first valid decision for the current request wins; duplicates and stale requests ignored
-        if event["approval_request_id"] == self.approval_request_id and self.decision is None:
-            self.decision = event
+        # A11 D-9: collect one decision per distinct approver for the current request.
+        # Any valid rejection vetoes; approval needs the Q11.60 quorum for the risk class.
+        # Duplicates and stale requests ignored.
+        if event["approval_request_id"] == self.approval_request_id:
+            self.decisions.setdefault(event["approver_id"], event)
 
     @workflow.query
     def get_progress(self) -> dict: ...
@@ -169,7 +178,8 @@ class InvestigationWorkflow:
             evidence = await asyncio.gather(*[act(c, ref, queue="evidence") for c in COLLECTORS])
             await transition(ref, "ANALYZING")
             hyps = await act(generate_hypotheses, ref, queue="analysis")
-            diag = await act(evaluate_diagnosis, ref, queue="analysis")
+            draft = await act(diagnose_incident, ref, queue="analysis")            # Diagnoser (A9 §9.2)
+            diag = await act(evaluate_diagnosis, draft, queue="analysis")          # Critic (A9 §9.8); revision loop A9 §9.9
             if not diag.supported:
                 return await self.inconclusive(ref)                            # INCONCLUSIVE -> more evidence or ESCALATED
             await transition(ref, "DIAGNOSED")
@@ -185,11 +195,15 @@ class InvestigationWorkflow:
             if decision != "APPROVED":
                 return await self.route_non_approval(ref, decision)
             await transition(ref, "APPROVED")
-            await transition(ref, "REMEDIATING")                              # v1: human applies via release
-            outcome = await act(reconcile_release, ref, queue="repository")    # §8.9, read-only
+            await transition(ref, "REMEDIATING")
+            outcome = await act(execute_action, ref.action_revision_id, queue="remediation")  # Trusted Dispatcher, deploy_artifact (A11 §11.9)
+            if outcome.state == "OUTCOME_UNKNOWN":
+                outcome = await act(reconcile_execution, ref, queue="repository")  # §8.9, read-only
             await transition(ref, "VERIFYING_RECOVERY")
             verdict = await act(verify_recovery, ref, queue="verification")
-            return await self.route_recovery(ref, verdict)                     # RESOLVED / INVESTIGATING / REMEDIATION_PLANNING / ESCALATED
+            if verdict == "FAILED":                                            # A11 D-7: re-run once
+                verdict = await act(verify_recovery, ref, queue="verification")
+            return await self.route_recovery(ref, verdict)                     # VERIFIED -> RESOLVED; 2nd FAILED -> ESCALATED
         except asyncio.CancelledError:
             await asyncio.shield(self.cleanup_after_cancel(ref))               # §8.7
             raise
@@ -205,11 +219,11 @@ This is illustrative orchestration logic. `act` wraps `workflow.execute_activity
 | Queue | Activities | Scaling signal |
 |---|---|---|
 | `investigation` | Workflow tasks | Workflow-task latency |
-| `repository` | load_incident, apply_transition, request_approval, record_*, reconcile_release, mark_investigation_cancelled | DB latency |
+| `repository` | load_incident, apply_transition, request_approval, record_*, reconcile_execution, mark_investigation_cancelled | DB latency |
 | `evidence` | collect_logs/metrics/traces/deploy_history, retrieve_runbooks | Observability API throughput |
-| `analysis` | generate_hypotheses, evaluate_diagnosis, generate_patch (through the Model Gateway) | Model rate limits, budget |
+| `analysis` | generate_hypotheses, diagnose_incident, evaluate_diagnosis (Critic), generate_patch (through the Model Gateway) | Model rate limits, budget |
 | `verification` | verify_patch (sandbox), verify_recovery | CPU, memory, sandbox capacity |
-| `remediation` **[later phase]** | execute_action | Production safety limits |
+| `remediation` (v1, D-13) | execute_action (Trusted Dispatcher, `deploy_artifact` only) | Production safety limits |
 
 **Queue rules:**
 - Queues are per capability or security boundary, not per incident or per activity.
@@ -230,14 +244,14 @@ This is illustrative orchestration logic. `act` wraps `workflow.execute_activity
 | `apply_transition` | repository | transition command (operation_id, expected phase + version, target, basis) → committed result | `transition_operations` uniqueness; replay returns the stored result | Transient only; a version conflict is **reassessed**, not retried (§8.4) | App DB write (own tables) |
 | `collect_logs`, `collect_metrics`, `collect_traces`, `collect_deploy_history` | evidence | pinned scope + time window → evidence artifact refs | Reuse the canonical persisted artifact for the same operation ID | Transient | On-behalf-of read-only (A5 D-3) |
 | `retrieve_runbooks` | evidence | scope + query → ranked passages + provenance | Read-only | Transient | Document read |
-| `generate_hypotheses`, `evaluate_diagnosis`, `generate_patch` | analysis | evidence snapshot ref + prompt version → result ref | **Model Operation Registry** (§8.9): check-then-call, persist before return | §8.5 model policy | Model Gateway only |
+| `generate_hypotheses`, `diagnose_incident`, `evaluate_diagnosis` (Critic, A9 §9.8), `generate_patch` | analysis | evidence snapshot ref + prompt version → result ref | **Model Operation Registry** (§8.9): check-then-call, persist before return | §8.5 model policy | Model Gateway only |
 | `verify_patch` | verification | patch revision + digest → signed attestation ref | One sandbox job per patch digest | Transient infra only | Sandbox launch (A6 DU-04) |
 | `request_approval` | repository | action revision + attestation → approval_request_id | Unique per action revision | Transient | App DB |
 | `escalate_approval`, `notify_*` | repository | request → notification record | Unique (event_id, channel) claim (A7 §7.8) | Transient | Notification |
-| `reconcile_release` | repository | approval + release_record → reconciliation record | Unique per release_record | Read-only probes, bounded | Read-only deploy / production state |
-| `verify_recovery` | verification | release ref + pre-fixed criteria → verification run | Unique per (release_record, run) | Bounded; missing data = INCONCLUSIVE | Read-only health |
+| `reconcile_execution` | repository | action revision + execution attempt → reconciliation record | Unique per execution attempt | Read-only probes, bounded | Read-only deploy / production state |
+| `verify_recovery` | verification | execution ref + pre-fixed criteria → verification run (VERIFIED / FAILED / INCONCLUSIVE) | Unique per (execution, run) | Bounded; missing data = INCONCLUSIVE; FAILED re-run once (A11 D-7) | Read-only health |
 | `release_resources`, `mark_investigation_cancelled`, `annotate_ticket` | repository | state → done | Keyed by investigation + step | Transient | App DB |
-| `execute_action` **[later phase]** | remediation | action ID only → execution ledger entry | One key per execution, shared by its attempts; fencing token | **Single attempt** for non-idempotent writes; reconcile on timeout | Scoped production write |
+| `execute_action` (v1, D-13: `deploy_artifact` only) | remediation | action ID only → execution ledger entry | One key per execution, shared by its attempts; fencing token | **Single attempt** for non-idempotent writes; reconcile on timeout | Scoped production write |
 
 **Activity contract fields (Q8.16):**
 - input and output;
@@ -279,10 +293,10 @@ stateDiagram-v2
     AWAITING_APPROVAL --> ESCALATED : rejected / expired after escalation
     APPROVED --> REMEDIATING : execution preconditions revalidated
     REMEDIATING --> VERIFYING_RECOVERY : action outcome established
-    VERIFYING_RECOVERY --> RESOLVED : recovery criteria met (RECOVERED)
-    VERIFYING_RECOVERY --> INVESTIGATING : not recovered, diagnosis doubted
-    VERIFYING_RECOVERY --> REMEDIATION_PLANNING : not recovered, new fix possible
-    VERIFYING_RECOVERY --> ESCALATED : unsuccessful or uncertain
+    VERIFYING_RECOVERY --> RESOLVED : VERIFIED (resolution gate)
+    VERIFYING_RECOVERY --> INVESTIGATING : FAILED, diagnosis doubted
+    VERIFYING_RECOVERY --> REMEDIATION_PLANNING : FAILED, new fix possible
+    VERIFYING_RECOVERY --> ESCALATED : 2nd consecutive FAILED, or INCONCLUSIVE
     ESCALATED --> INVESTIGATING : authorized reinvestigation
     RESOLVED --> INVESTIGATING : reopened
     RESOLVED --> CLOSED : human confirms closure (A1 D-3)
@@ -328,7 +342,7 @@ stateDiagram-v2
 ```
 
 **What the action states mean:**
-- **In v1** (D-3): `APPLYING` = handed to the human release process; `APPLIED` / `FAILED` / `PARTIALLY_APPLIED` / `OUTCOME_UNKNOWN` are set by `reconcile_release` (§8.9). The same states serve the later-phase executor.
+- **In v1** (D-13): `APPLYING` = claimed by the Trusted Dispatcher with the write-ahead intent recorded; `APPLIED` / `FAILED` / `PARTIALLY_APPLIED` / `OUTCOME_UNKNOWN` are set by `execute_action`, and by `reconcile_execution` (§8.9) when the outcome is unknown.
 - **Not completion:** `AUTHORIZED` means permission exists; `APPLYING` means claimed for execution. Neither means the change succeeded.
 
 ### Separate entity states (Q8.25 lifecycle tables)
@@ -387,10 +401,10 @@ Nothing is ambiguous about what happened.
 | AWAITING_APPROVAL | REMEDIATION_PLANNING | Rejected with a rework reason (PATCH_UNSAFE, INSUFFICIENT_VERIFICATION, EXCESSIVE_BLAST_RADIUS) | Workflow |
 | AWAITING_APPROVAL | INVESTIGATING | Rejected as DIAGNOSIS_DISPUTED | Workflow |
 | AWAITING_APPROVAL | ESCALATED | Rejected (CHANGE_WINDOW_RESTRICTED, HUMAN_TAKEOVER, POLICY_VIOLATION, INCIDENT_ALREADY_MITIGATED) **or** expired after one escalation (§8.6). Expiry needs evidence the approval actually expired, not just a timer firing | Workflow |
-| APPROVED | REMEDIATING | **Q8.29 execution guards**: action AUTHORIZED; approval matches this action and incident; approver authority current; not expired or revoked; action hash = payload; patch hash = verified artifact; attestation valid; target scope matches; production preconditions hold; action still relevant; policy permits; no accepted cancellation; not already executed; no conflicting action owns the target; blast-radius limits met; **atomic claim**. A signal alone is never enough | v1: release hand-off; later: Trusted Executor |
-| REMEDIATING | VERIFYING_RECOVERY | Action outcome established well enough to assess recovery (§8.9) | reconcile_release |
-| VERIFYING_RECOVERY | RESOLVED | Verdict RECOVERED over the full window (A7 D-15; window length A4 U4-4) | Recovery Verifier |
-| VERIFYING_RECOVERY | INVESTIGATING / REMEDIATION_PLANNING / ESCALATED | **Q8.35**: NOT_RECOVERED, PARTIALLY_RECOVERED, REGRESSION_DETECTED or INCONCLUSIVE. The action stays APPLIED; incident status stays OPEN | Recovery Verifier → workflow |
+| APPROVED | REMEDIATING | **Q8.29 execution guards**: action AUTHORIZED; approval matches this action and incident; approver authority current; not expired or revoked; action hash = payload; patch hash = verified artifact; attestation valid; target scope matches; production preconditions hold; action still relevant; policy permits; no accepted cancellation; not already executed; no conflicting action owns the target; blast-radius limits met; **atomic claim**. A signal alone is never enough | Trusted Dispatcher (`execute_action`, v1) |
+| REMEDIATING | VERIFYING_RECOVERY | Action outcome established well enough to assess recovery (§8.9) | execute_action / reconcile_execution |
+| VERIFYING_RECOVERY | RESOLVED | Verdict VERIFIED over the full window and the A11 resolution gate (A11 D-6; window: 15-min floor + Q11.86 failure-type windows, A11 D-11) | Recovery Verifier |
+| VERIFYING_RECOVERY | INVESTIGATING / REMEDIATION_PLANNING / ESCALATED | **Q8.35**: FAILED or INCONCLUSIVE (A11 D-6). FAILED re-runs verification once; a second consecutive FAILED → ESCALATED; critical paths, security or compliance → ESCALATED at once (A11 D-7). The action stays APPLIED; incident status stays OPEN | Recovery Verifier → workflow |
 | any non-terminal | ESCALATED | Stall, rework exhausted, policy block, unknown outcome, cancellation with human takeover (D-11) | Workflow / engineer |
 | ESCALATED | INVESTIGATING | Authorized reinvestigation | Engineer |
 | RESOLVED | INVESTIGATING | Reopened | Engineer |
@@ -488,7 +502,7 @@ MODEL_RETRY_POLICY = RetryPolicy(
 | Prometheus query | 30 s | 45 s | 3 min |
 | Model inference | 90 s | 120 s | 5 min |
 | Source repository retrieval | 30 s | 60 s | 3 min |
-| Sandbox verification | 4 min | 5 min | 10 min |
+| Sandbox verification (per revision; A11 D-12) | < 120 s (just below start-to-close) | 120 s | 10 min (repair-stage cap) |
 
 | Limit | Catches |
 |---|---|
@@ -509,16 +523,16 @@ These values are a provisional starting point (A8-2). Final values come from mea
 
 **How a decision reaches the workflow:**
 1. The engineer decides through `POST /api/v1/approval-requests/{id}/decisions` (A7 §7.4, D-9). Identity comes from the session.
-2. The Approval Service checks: role and service ownership, request ID, action and patch hash, request version, expiry, and that no decision exists yet.
+2. The Approval Service checks: role and service ownership, request ID, action and patch hash, request version, expiry, and that this approver has not already decided.
 3. It persists the decision **and an outbox row** in one transaction.
 4. The dispatcher sends Signal `approval_decided` to `investigation-{investigation_id}`.
 
 **Why not signal Temporal directly from the API:** a crash after commit would lose the signal, which is the Layer 7 dual-write problem.
 
-**The signal is not authorization.** The Trusted Executor (later phase), or the release-time check in v1 (A5 SC-23), re-reads the authoritative approval, attestation, hash, expiry, target and current policy.
+**The signal is not authorization.** The Trusted Dispatcher (v1, A5 SC-23, A11 §11.9) re-reads the authoritative approval, attestation, hash, expiry, target and current policy immediately before execution.
 
 **Handler rules:**
-- the first valid decision for the current `approval_request_id` wins;
+- valid decisions for the current `approval_request_id` are collected, one per distinct approver; **any valid rejection vetoes**; approval completes only when the Q11.60 quorum for the risk class is met (A11 D-9);
 - duplicates and stale requests are ignored;
 - early deliveries are buffered;
 - a changed patch means a new request, and an old approval never authorizes new content;
@@ -640,7 +654,7 @@ except asyncio.TimeoutError:
 | Business | Incident ID, service, environment, severity, phase, status | PostgreSQL |
 | Execution | Workflow/run ID, completed activities, pending ops, timers, signals (signals sent while no worker runs are queued) | Temporal |
 | Investigation | Evidence, hypotheses, diagnoses, confidence, model outputs | PostgreSQL + artifacts |
-| Remediation | Patch hash, base commit, attestation, release record | PostgreSQL + artifacts |
+| Remediation | Patch hash, base commit, attestation, execution ledger | PostgreSQL + artifacts |
 | Authorization | Approver, approved action, target, expiry, policy version | Approval records |
 | Reliability | Idempotency keys, outbox, operation attempts, consumption records | PostgreSQL + Temporal |
 | AI-specific | Model and prompt versions, evidence snapshot IDs, runbook versions, structured responses, tool args and results, iteration count and stop criteria, budget consumed and reserved, patch and attestation hashes | PostgreSQL + artifacts |
@@ -749,12 +763,11 @@ The sticky cache is an optimization only.
 
 Outbox delivery rows, a deterministic workflow ID, and the two-way sweeper (A7 §7.7).
 
-### Production change outcomes (D-3: v1 and later phase)
+### Production change outcomes (D-3, D-13)
 
 **Execution Reconciler.** A logical component in the trusted remediation subsystem, run as a dedicated worker or scheduled process with read-only identity. It does not depend on the worker that ran the operation.
 
-- **v1:** `reconcile_release` checks the human-run release. It compares the approved digest with what was deployed, release/deploy status, production state and attribution, and writes the reconciliation record that sets the action outcome.
-- **Later phase:** the same process checks Trusted Executor operations.
+- **v1 (D-13):** `reconcile_execution` checks Trusted Dispatcher operations (`deploy_artifact`). It reads the target-side key ledger, operation ID, deployed digest, production state and attribution, and writes the reconciliation record that sets the action outcome (A11 §11.11).
 
 **Triggers:**
 - an activity timeout;
@@ -768,7 +781,7 @@ Outbox delivery rows, a deterministic workflow ID, and the two-way sweeper (A7 �
 
 ```mermaid
 flowchart TD
-    U["Outcome uncertain<br/>(v1: release result unclear · later: executor timeout / crash)"] --> F["Step 0 Freeze: record OUTCOME_UNKNOWN via guarded transition<br/>hold target lock · fence executor (later phase)"]
+    U["Outcome uncertain<br/>(dispatcher timeout / crash / lost response)"] --> F["Step 0 Freeze: record OUTCOME_UNKNOWN via guarded transition<br/>hold target lock · fence executor"]
     F --> LV{"Step 1 Liveness:<br/>remote still running?"}
     LV -->|alive / unknown| WAIT["wait · cancel · fence<br/>no follow-up write"] --> LV
     LV -->|stopped| W2["Step 2 wait out propagation window"]
@@ -778,14 +791,14 @@ flowchart TD
     C --> A1["APPLIED → verify recovery"]
     C --> A2["NOT_APPLIED → re-dispatch same key, fresh authorization"]
     C --> A3["REJECTED → revise + re-authorize"]
-    C --> A4["PARTIAL → resume / roll back / human"]
+    C --> A4["PARTIAL → resume / human<br/>rollback = new approved action"]
     C --> A5["DIVERGED → human with evidence packet"]
     C --> A6["UNKNOWN → bounded read-only retries → ESCALATED<br/>never converted to FAILED"]
     A1 & A2 & A3 & A4 & A5 & A6 --> R["Step 6 record reconciliation + transition + event + outbox in one transaction"]
 ```
 
 **Rules:**
-- **A timeout is a local deadline (Q8.45).** No retry, resume or rollback while the remote is alive or unknown. Poll status, request cancellation (a "cancelled" reply is evidence, not proof), or fence credentials or leases (later phase). If none of that works, escalate with an evidence packet.
+- **A timeout is a local deadline (Q8.45).** No retry, resume or rollback while the remote is alive or unknown. Poll status, request cancellation (a "cancelled" reply is evidence, not proof), or fence credentials or leases. If none of that works, escalate with an evidence packet.
 - **"Not found" is not proof of absence** unless queued or in-flight work is ruled out. Conflicting evidence is never resolved by picking a side. Risky operations need **two independent sources**.
 - **Desired state ≠ our success.** A target at the desired revision may have been changed by someone else. The record keeps `desired_state_satisfied` and `operation_attribution` separate, and recovery still needs independent verification. This also keeps effectiveness metrics honest.
 - **Record shape:** reconciliation_id, action_id, operation_id, previous and determined action state, provider status, observed revision, desired_state_satisfied, operation_attribution, external_operation_terminal, evidence_refs, reconciled_by. Immutable or versioned.
@@ -811,7 +824,7 @@ flowchart TD
 | F-12 | Unknown production outcome | Reconciliation verdicts; next write only on NOT_APPLIED with fresh authorization | Q8.48 |
 | F-13 | **PostgreSQL unavailable** during evidence collection | **May continue:** Temporal replay and timers; reading recorded results; log, metric and trace collection *if* no fresh DB authorization lookup is needed; writing evidence artifacts to independent storage (registered later); monitoring an in-flight action read-only. **Must stop:** accepting incidents (API returns 503, A7 §7.4), transitions, diagnosis confirmation, approval recording and revocation checks, execution claims and production changes, resolution, **new model inference** (budget and registry unavailable). The workflow holds `WAITING_FOR_DATABASE`, `production_execution_allowed=false`; the dashboard shows state as stale. **On recovery:** register pending artifacts, reconcile ambiguous commits, reload state, revalidate authorization; never run an action whose approval expired during the outage | Q8.46 |
 | F-14 | **Temporal unavailable** while incidents arrive | Intake continues: incident (RECEIVED) + outbox committed, 202 returned; dispatcher retries with backoff; nothing lost (A7 §7.7) | Q8.47 |
-| F-15 | Expired approval reused | Rejected at the execution guards and the release-time check | Q8.29 |
+| F-15 | Expired approval reused | Rejected at the execution guards and the dispatcher's execution-time checks (A11 §11.9) | Q8.29 |
 | F-16 | Cancellation after the write started | Reconcile; true outcome + `cancel_requested`; rollback = new action | Q8.37 |
 | F-17 | Verification fails after an applied repair | Action stays APPLIED; incident → INVESTIGATING / REMEDIATION_PLANNING / ESCALATED | Q8.35 |
 | F-18 | Incompatible workflow code deployed | Replay tests block it; if it slipped through: fix forward, patch, or reset | Q8.23 |
@@ -824,7 +837,7 @@ flowchart TD
 |---|---|---|
 | D-1 | Two incident state models in the answers: 14 phases (ACCEPTED … CLOSED, plus status and entity states) vs Q8.25's 6 states (RECEIVED, INVESTIGATING, DIAGNOSED, REPAIRING, RESOLVED, CLOSED). Q8.26 and the group: initial RECEIVED. | **14 phases, starting at RECEIVED** (replaces ACCEPTED), plus a separate incident status and entity states. Q8.25's "REPAIRING" maps to REMEDIATION_PLANNING … VERIFYING_RECOVERY. |
 | D-2 | Action state names differ (lifecycle table, Q8.30–Q8.33, Q8.48, A7 Q7.9). | **Merged set**: PROPOSED, AWAITING_AUTHORIZATION, AUTHORIZED, APPLYING, APPLIED, FAILED, PARTIALLY_APPLIED, OUTCOME_UNKNOWN, REJECTED, EXPIRED, CANCELLED. INDETERMINATE and UNKNOWN become OUTCOME_UNKNOWN. Rollback is a new action. Reconciliation verdicts live on the reconciliation record. Supersedes A7 Q7.9's conceptual lifecycle. |
-| D-3 | Executor reconciliation (Q8.32–Q8.34, Q8.37, Q8.45, Q8.48) vs executor later phase. | **Reconciler also used in v1** to check the human release outcome (`reconcile_release`, read-only). Executor-specific parts (fencing the executor, re-dispatch) are later phase. |
+| D-3 | Executor reconciliation (Q8.32–Q8.34, Q8.37, Q8.45, Q8.48) vs executor later phase. | **Reconciler also used in v1** to check the human release outcome (`reconcile_release`, read-only). Executor-specific parts (fencing the executor, re-dispatch) are later phase. **Amended by D-13.** |
 | D-4 | Approval wait: 24 h (Q8.20) vs A4 NFR-015 (4 h P0/P1, 24 h P2/P3); expiry options (Q8.21). | **NFR-015 validity; on expiry escalate once with a shorter timer; then EXPIRED, no change applied, incident ESCALATED.** Never auto-approve. |
 | D-5 | Model-call limits: Q8.18 table and Q8.44 (120 s / 5 min) vs Q8.18 code (3 min / 15 min). | **120 s attempt, 5 min total, 90 s client** (matches A4 D-5). |
 | D-6 | Model retry attempts: Q8.44 (5) vs A4 NFR-014 (≤ 3). | **A4 NFR-014: 3 attempts.** |
@@ -833,6 +846,8 @@ flowchart TD
 | D-9 | Q8.19 approval endpoint `POST /api/v1/incidents/{id}/approvals` and Q8.22 cancel endpoint `POST /api/v1/incidents/{id}/cancel` differ from A7. | **A7 endpoints apply**: `/approval-requests/{id}/decisions` and `/investigations/{id}/cancellations`. |
 | D-10 | Group discussion differs from final answers (Q8.21 "retry" on expiry; Q8.32 "PENDING"; Q8.33 "UNCERTAIN"; Q8.37 "CANCELLED"; Q8.40 "not delivered more than once"; Q8.18 "10 mins"). | **Final answers used** (conversation log is the primary source). |
 | D-11 | The answers don't say which incident phase follows cancelling an investigation. ESCALATED is defined as "automated handling requires human intervention". | **Incident phase → ESCALATED** after investigation cancellation; status stays OPEN. **Confirmed by Deepika.** |
+| D-12 | Layer 9 (A9 D-8) separates the Diagnoser from the Critic (Independent Diagnosis Evaluator). | **Amended after L9:** new `diagnose_incident` activity on the `analysis` queue; `evaluate_diagnosis` is the Critic. Revision loop per A9 §9.9. |
+| D-13 | Layer 11 (A11 D-1, D-2, D-6, D-7, D-9, D-11, D-12, D-16): dispatcher in v1, human release path removed, new verdicts, quorum approvals, repair caps. | **Amended after L11:** `remediation` queue and `execute_action` are v1 (`deploy_artifact` only); `reconcile_release` / `release_record` removed, replaced by `reconcile_execution`; approval = quorum + rejection veto (was first valid decision wins); verdicts VERIFIED / FAILED / INCONCLUSIVE, FAILED re-run once then ESCALATED; sandbox verification 120 s per revision, 10 min repair stage; recovery window per A11 D-11. Diagrams A, C, D updated. Amends D-3. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 
@@ -852,13 +867,13 @@ flowchart TD
 | Conflict | With | Decision |
 |---|---|---|
 | Action lifecycle names | A7 Q7.9 (said Layer 8 decides) | D-2 |
-| Executor reconciliation | A4 D-1, A5 D-1, A6 D-2, A7 D-10 | D-3: reconciler used in v1 for the release outcome |
+| Executor reconciliation | A4 D-1, A5 D-1, A6 D-2, A7 D-10 | D-3: reconciler used in v1 for the release outcome. **Amended by D-13:** reconciles dispatcher executions |
 | Approval wait length | A4 NFR-015 | D-4: consistent |
 | Model-call timeouts and attempts | A4 D-5, NFR-014 | D-5, D-6: consistent |
 | Workflow ID, endpoints | A7 D-1, §7.4 | D-8, D-9 |
 | Diagnosis outcomes incl. inconclusive | A4 FR-012, A7 D-13 | Consistent (INCONCLUSIVE phase) |
-| Recovery verdict names | A7 D-15 | Consistent (RECOVERED → RESOLVED) |
-| Recovery watch window | A4 U4-4 | Still open; VERIFYING_RECOVERY uses it |
+| Recovery verdict names | A7 D-15 | **Amended by D-13:** VERIFIED → RESOLVED (A11 D-6) |
+| Recovery watch window | A4 U4-4 | Closed by A11 D-11; VERIFYING_RECOVERY uses it |
 | Human confirms closure | A1 D-3 | Consistent (RESOLVED → CLOSED by a human) |
 | Generated code in the microVM sandbox; the Temporal workflow sandbox is not a security boundary | A6 D-3 | Consistent |
 | Investigation active-state set for A7's partial unique index (example used QUEUED/RUNNING) | A7 §7.2 | Now PENDING, RUNNING, WAITING, CANCELLATION_REQUESTED, CANCELLING |

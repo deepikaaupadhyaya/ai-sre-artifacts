@@ -1,0 +1,20 @@
+flowchart TB
+    subgraph CP["Trusted control plane (not writable by any patch)"]
+        PE["Policy Engine → sandbox spec<br/>(profile, limits, deny-all network)"]
+        LA["Trusted Sandbox Launcher<br/>image by digest, read-only"]
+        RS["Artifact retrieval service<br/>holds repo credentials"]
+        TS["Trusted test suite + harness<br/>pinned revision, read-only"]
+        CO["Result collector<br/>sanitize · size-limit · attest"]
+    end
+    subgraph XP["Untrusted execution plane (one per verification attempt)"]
+        MV["Single-use microVM (gVisor only tier-1)"]
+        WS["Workspace: base commit + patch<br/>non-root · read-only rootfs · tmpfs"]
+        RUN["Tests run against candidate"]
+    end
+    PE --> LA --> MV
+    RS -->|stage files at base_commit_sha| WS
+    TS -->|mounted read-only| RUN
+    MV --> WS --> RUN --> CO
+    CO --> DB[("PostgreSQL metadata +<br/>artifact storage")]
+    X1["No production credentials · no Docker socket ·<br/>no host mounts · no metadata service · no internet"] -.- MV
+    LA -->|"timeout → kill + confirm termination → destroy"| MV

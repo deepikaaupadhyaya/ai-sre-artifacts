@@ -6,11 +6,13 @@
 **Sources:** `inputs/conversation_log.docx` (final answers, Q6.1–Q6.39). The group discussion is used only for the conversation log.
 **Status:** Draft v1 · **Reviewed by:** — · **Date:** 2026-12-18
 
+> **Amended after L11 (2026-12-18, A11 D-1, D-2, D-5, D-6, D-16).** The Trusted Dispatcher (DU-07) is in v1 for `deploy_artifact` only, after human approval. The CI/release hand-off where a human applies the change is removed. Automatic rollback stays later phase. Recovery verdicts are now VERIFIED / FAILED / INCONCLUSIVE. Sandbox decision D-3 is kept. See D-14 and D-15.
+
 > **Layer focus (worksheet):** derive the architecture from responsibilities. Parts A and B (Q6.1–Q6.22) are complete before any technology is named in Part C (Q6.23–Q6.33).
 
 **Phase markers (carried from A4 D-1 and A5 D-1).**
-- **[later phase]**: platform-executed production writes. This covers the Trusted Dispatcher (DU-07) and automatic rollback triggered by the recovery verifier.
-- **v1:** a human applies the approved change through the normal release process. The release must deploy exactly the approved hash (A5 SC-23).
+- **[later phase]**: automatic rollback triggered by the recovery verifier, and any dispatcher operation other than `deploy_artifact`.
+- **v1 (D-14):** the Trusted Dispatcher (DU-07) deploys the approved artifact (`deploy_artifact` only) after human approval. It must deploy exactly the approved hash (A5 SC-23). No human release path.
 
 ## Section tracker
 
@@ -67,7 +69,7 @@ flowchart LR
     SYS -->|retrieve runbooks| KNO["Knowledge sources"]
     SYS -->|sanitized inference requests| LLM["Model providers<br/>Claude · ChatGPT · Tinker (lower priority)"]
     SYS -->|updates + escalations| NOT["Notification systems"]
-    SYS -. "approved change handed to release process<br/>human applies (v1)" .-> TGT["Target environment<br/>order-service"]
+    SYS -->|"approved deploy_artifact only<br/>Trusted Dispatcher (v1, D-14)"| TGT["Target environment<br/>order-service"]
 
     classDef sys fill:#e8f0fe,stroke:#1a56db,color:#16202a
     class SYS sys
@@ -81,7 +83,7 @@ flowchart LR
 | Identity provider | Establishes user and service identities |
 | Observability systems | Supply logs, metrics, traces and errors |
 | Source repositories | Supply code and change history |
-| Deployment systems | Supply deployment history. **v1:** receive the approved change through the human-run release process |
+| Deployment systems | Supply deployment history. **v1 (D-14):** receive the approved `deploy_artifact` from the Trusted Dispatcher, with an expected-revision check and idempotency key |
 | Knowledge sources | Provide runbooks and documentation |
 | Model providers | Return inference results through the model gateway |
 | Notification systems | Deliver updates and escalations |
@@ -116,7 +118,7 @@ The request never stays open: intake acknowledges, and everything slow runs in t
 | Idempotency check (exact key) | Diagnosis evaluation |
 | Rate limiting and admission control (429/503) | Patch generation, sandbox tests, attestation |
 | Persist the incident **and** an outbox row in one transaction | Waiting for human approval (a durable wait, not a held connection) |
-| Write the intake audit entry | Execution **[later phase]**; v1 hand-off to the release process |
+| Write the intake audit entry | Execution by the Trusted Dispatcher (v1: `deploy_artifact` only, D-14) |
 | Return **202 Accepted** with incident ID and status URL | Recovery verification over the observation window |
 | Serve status reads from stored state | Notifications, enrichment, fuzzy grouping, triage label |
 | Record approval and cancellation decisions (acted on later) | Audit replication, reconciliation sweeps |
@@ -159,7 +161,7 @@ Global plus per-category concurrency limits apply. Separate pools are added when
 | DU-04 Trusted verifier | sandbox control, test harness, attestation | Verification-specific signing authority |
 | DU-05 Sandbox | generated code and tests | Disposable, restricted, no credentials |
 | DU-06 Approval | authorization and approval records | Approval signing authority |
-| DU-07 Dispatcher **[later phase]** | execution validation, action catalog, reconciliation | Scoped production-write authority |
+| DU-07 Dispatcher (v1: `deploy_artifact` only, D-14) | execution validation, action catalog, reconciliation | Scoped production-write authority |
 | DU-08 Recovery verifier | post-change verification | Read-only health access |
 
 Supporting process: a **migration** entrypoint runs schema changes as a deployment step (Q6.8, Q6.25).
@@ -195,7 +197,7 @@ flowchart TB
         VER["DU-04 Trusted verifier<br/>sandbox control · harness · attestation"]
         APPR["DU-06 Approval<br/>authorization records · signing"]
         REC["DU-08 Recovery verifier<br/>read-only health checks"]
-        DSP["DU-07 Trusted dispatcher<br/>later phase (A5 D-1)"]
+        DSP["DU-07 Trusted dispatcher<br/>v1: deploy_artifact only (D-14)"]
     end
 
     SBX["DU-05 Sandbox<br/>microVM per job · no creds · no network"]
@@ -203,7 +205,7 @@ flowchart TB
     TMP[("Temporal service + its own persistence<br/>workflow progress only")]
     OBJ[("Object store<br/>large artifacts by hash")]
     LLM["Model providers"]
-    REL["v1: CI / release pipeline<br/>human applies"]
+    TGT["Deployment target<br/>expected-revision check · idempotency key"]
 
     API -->|SQL txn: incident + outbox row| PG
     RELAY -->|read outbox| PG
@@ -211,7 +213,7 @@ flowchart TB
     TMP -->|task queues| WRK
     TMP --> VER
     TMP --> REC
-    TMP -.-> DSP
+    TMP -->|remediation queue| DSP
     WRK --> PG
     WRK --> OBJ
     WRK -->|HTTPS, egress allowlist| LLM
@@ -219,18 +221,16 @@ flowchart TB
     SBX -->|bounded result file| VER
     API -->|approval decision recorded| APPR
     APPR -->|signal| TMP
-    APPR --> REL
-    DSP -.-> REL
+    DSP -->|deploy_artifact| TGT
 
     classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
     classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
-    class DSP later
     class SBX untrusted
 ```
 
 **Legend:**
 - **Units:** DU boxes are runtime roles; their packing is open (U6-1).
-- **Dashed:** later phase.
+- **Dashed:** later phase (no later-phase box remains in this diagram after D-14).
 - **Orange:** untrusted.
 
 ## 6.3 Component diagram
@@ -258,7 +258,7 @@ Modules are organized by **responsibility and authority, not technical layer**: 
 | sandbox_control | Isolated execution, tests, resource limits | Trusted controller of an untrusted environment |
 | repair_verification | Test evidence evaluation and attestations | Trusted verification |
 | approval | Authorization records, expiry, integrity-bound decisions | Trusted authorization |
-| execution **[later phase]** | Approved execution, idempotency, reconciliation | Restricted production write |
+| execution (v1: `deploy_artifact` only, D-14) | Approved execution, idempotency, reconciliation | Restricted production write |
 | recovery | Independent recovery verification | Trusted read-only |
 | notification | Updates to engineers and clients | No lifecycle authority |
 | audit | Append-only consequential records | Trusted accountability |
@@ -283,8 +283,8 @@ Modules are organized by **responsibility and authority, not technical layer**: 
 | Q6.16 | **Diagnosis Evaluator** | Structural, evidence, provenance, causal, temporal, contradiction, alternative, coverage, uncertainty and policy checks. Deterministic checks first; model-assisted review is supplementary | Approve changes, fabricate support |
 | Q6.17 | **Repair Verifier** = Verification Runner (trusted launcher) + Sandbox Test Runner (untrusted) + Verifier Core (trusted judge) | Fresh sandbox per run, input by hash, test commands from protected policy, bounded results, attestation. Exit code 0 is evidence, not proof | Let the repair author control the judge |
 | Q6.18 | **Approval Manager** | Request, review context, authentication, authorization, separation of duties, action binding, issuance, expiry, revocation, durable waiting, audit | Generate or apply patches |
-| Q6.19 | **Trusted Action Executor / Dispatcher** **[later phase]** | Typed action catalog (illustrative: REVERT_CONFIGURATION, ROLLBACK_DEPLOYMENT, RESTART_SERVICE, SCALE_SERVICE, APPLY_APPROVED_PATCH, each needing client approval), 8-step execution sequence, idempotency, fencing, ledger, reconciliation. **v1:** hand-off to the CI/release process, where a human applies the change | Self-approve, run model instructions, declare recovery |
-| Q6.20 | **Recovery Verifier** | Criteria fixed before the change and covered by the approval hash; baseline snapshot; independent signals; staged evaluation; masking and regression checks; verdict (RECOVERED, PARTIALLY_RECOVERED, NOT_RECOVERED, REGRESSION_DETECTED, INCONCLUSIVE; names per A7 D-15); signed attestation; escalation. **Automatic rollback signal is [later phase]**; v1: a human decides rollback (A1) | Modify production, move thresholds, close incidents alone |
+| Q6.19 | **Trusted Action Executor / Dispatcher** (v1, D-14) | Typed action catalog (illustrative: REVERT_CONFIGURATION, ROLLBACK_DEPLOYMENT, RESTART_SERVICE, SCALE_SERVICE, APPLY_APPROVED_PATCH, each needing client approval), 8-step execution sequence, idempotency, fencing, ledger, reconciliation. **v1 (D-14):** only `deploy_artifact` (A11 D-2); the other catalog actions are later phase. Rollback in v1 = a new approved `deploy_artifact` (A11 D-3) | Self-approve, run model instructions, declare recovery |
+| Q6.20 | **Recovery Verifier** | Criteria fixed before the change and covered by the approval hash; baseline snapshot; independent signals; staged evaluation; masking and regression checks; verdict (VERIFIED, FAILED, INCONCLUSIVE; names per A11 D-6, D-15); signed attestation; escalation. **Automatic rollback signal is [later phase]**; v1: a human decides rollback (A1), executed as a new approved `deploy_artifact` (A11 D-3) | Modify production, move thresholds, close incidents alone |
 | Q6.21 | **Artifact Store** (thin library + object-store policy) | Write-once, content-addressed, encrypted, ACL'd. Database keeps references only (small immutable artifacts may be stored as PostgreSQL BYTEA behind the same adapter, A7 D-16) (ID, SHA-256, size, type, classification, trust label, producer, retention, scope version). Lifecycle PENDING → AVAILABLE → FAILED / DELETION_PENDING. Attestations and approvals are kept in the control-plane store, not here | Put bytes in rows, queue messages or workflow history |
 | Q6.22 | **Platform Observability** (cross-cutting) | RED, USE and SLOs over intake, queue, workflow, evidence, model gateway, analysis quality, gates, executor, recovery, stores, security and business outcomes. Correlation IDs propagated end to end. Telemetry is separate from audit. An **independent monitoring path** avoids the platform being the only detector of its own failure | Use high-cardinality IDs as metric labels; sample audit events away |
 
@@ -321,18 +321,17 @@ flowchart TB
     subgraph DU8["DU-08 Recovery verifier"]
         recovery
     end
-    subgraph DU7["DU-07 Dispatcher · later phase"]
+    subgraph DU7["DU-07 Dispatcher · v1: deploy_artifact only (D-14)"]
         execution
     end
     SH["Shared, every unit: contracts · audit · notification · infrastructure"]
 
     repair_planning -->|patch by hash| sandbox_control
     repair_verification -->|signed attestation| approval
-    approval -.->|action ID only| execution
-    approval -->|v1: release record| recovery
+    approval -->|action ID only| execution
+    execution -->|execution outcome| recovery
 
     classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
-    class DU7,execution later
 ```
 
 ## 6.4 Technology selection
@@ -438,7 +437,7 @@ Deferring a technology does not defer the capability: health checks, process iso
 | ADR-004 | Kubernetes vs managed containers | Kubernetes deferred (Q6.33); unchanged otherwise |
 | ADR-005 | Single vs multiple providers | Multiple: ADR-014 |
 | ADR-006 | External API vs self-hosted | External APIs for main tasks; Tinker lower priority (ADR-014) |
-| ADR-007 | Production remediation permissions | Sandbox has no path to production (ADR-016, §6.7); dispatcher later phase |
+| ADR-007 | Production remediation permissions | Sandbox has no path to production (ADR-016, §6.7); dispatcher in v1 for `deploy_artifact` only (D-14) |
 
 ## 6.6 Component ownership
 
@@ -451,7 +450,7 @@ Deferring a technology does not defer the capability: health checks, process iso
 | Is the incident open, mitigated or resolved? | Incident Management |
 | Which investigation task is running? | Workflow coordinator |
 | Was the repair approved? | Approval Manager |
-| Did the external action execute? | Trusted Executor **[later phase]**; v1: release record |
+| Did the external action execute? | Trusted Executor / Dispatcher execution ledger (v1, D-14) |
 | Has service health recovered? | Recovery Verifier |
 
 A completed workflow does not by itself mean the incident is resolved.
@@ -469,7 +468,7 @@ A completed workflow does not by itself mean the incident is resolved.
 | Diagnosis Evaluator | Assessment records | Evidence read interface | Approval authority |
 | Repair Verifier | Verification jobs, attestations | Sandbox launch, verifier signing key | Production, provider or approval keys |
 | Approval Manager | Approval requests and decisions | Approval signing key | Patch or execution capability |
-| Trusted Executor **[later phase]** | Execution ledger, reconciliation state | Scoped production write | Approval issuance |
+| Trusted Executor / Dispatcher (v1, D-14) | Execution ledger, reconciliation state | Scoped production write | Approval issuance |
 | Recovery Verifier | Recovery verification records | Read-only health | Production write |
 | Artifact Store | Artifact bytes and metadata | Object store | — |
 | Audit | Append-only consequential history | Append-only store | Investigation or approval decisions |
@@ -498,7 +497,7 @@ Components with materially different answers get separate boundaries.
 | Z4 Untrusted compute | Generated code, sandbox | Strong isolation (microVM), limits, no network, no secrets |
 | Z5 Approval | Approval service, signing | Human authorization, scope checks, action binding, expiry, revocation |
 | Z6 Protected data | Databases, audit, secrets | Restricted roles, encryption, integrity, access logging, recovery |
-| Z7 Privileged execution | Dispatcher **[later phase]** | Typed actions, independent validation, idempotency, scoped credentials |
+| Z7 Privileged execution | Dispatcher (v1: `deploy_artifact` only, D-14) | Typed actions, independent validation, idempotency, scoped credentials |
 | Z8 Production | Target applications and infrastructure | Target-side permissions, conditional operations, change auditing |
 
 These are security classifications, not nine networks or nine services.
@@ -530,21 +529,18 @@ flowchart LR
     end
     HUM["Human approver<br/>step-up MFA"]
     subgraph Z7["Z7 Privileged execution"]
-        DSP["Trusted dispatcher (later phase)<br/>fetches records by ID · recomputes hash"]
-        REL["v1: release process<br/>human applies approved hash"]
+        DSP["Trusted dispatcher · v1: deploy_artifact only (D-14)<br/>fetches records by ID · recomputes hash"]
     end
     SBX -->|"bounded output = untrusted claim"| VER
     VER -->|"valid, unexpired, hash-bound attestation"| APP
     HUM -->|decision| APP
     APP -->|"action ID, never a command"| DSP
-    APP --> REL
     SBX -. "NO PATH · network policy + identity" .-x DSP
     SBX -. "NO PATH" .-x APP
 
     classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
     classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
     class SBX untrusted
-    class DSP later
 ```
 
 Each arrow is a hand-off of authority backed by a different kind of evidence, not a request.
@@ -576,7 +572,7 @@ Each arrow is a hand-off of authority backed by a different kind of evidence, no
 | ID | Conflict / question | Decision |
 |---|---|---|
 | D-1 | Deployment layout differs across answers: Q6.5 (6–8 services), Q6.7 (modular monolith, few entrypoints), Q6.38 (DU-01–DU-08, relay and recovery may share a process in v1), Q6.20 (recovery inside the approval+verification unit). Group: modular monolith. | Modular monolith in one codebase (ADR-023). DU-01–DU-08 listed as **proposed runtime roles**. **v1 packing left open (U6-1).** |
-| D-2 | Q6.3/Q6.5/Q6.8/Q6.19 make the Trusted Dispatcher the sole production writer; Q6.20 lets the recovery verifier trigger rollback without a human. A4 D-1, A5 D-1 and A1 (human approves rollback) say platform execution is later phase. | Applied A5 D-1: dispatcher (DU-07) and automatic rollback are **later phase**. v1: hand-off to the CI/release process, where a human applies the change (group Q6.19: "hand over to CI pipeline"). |
+| D-2 | Q6.3/Q6.5/Q6.8/Q6.19 make the Trusted Dispatcher the sole production writer; Q6.20 lets the recovery verifier trigger rollback without a human. A4 D-1, A5 D-1 and A1 (human approves rollback) say platform execution is later phase. | Applied A5 D-1: dispatcher (DU-07) and automatic rollback are **later phase**. v1: hand-off to the CI/release process, where a human applies the change (group Q6.19: "hand over to CI pipeline"). **Amended by D-14.** |
 | D-3 | Sandbox isolation (A5 U5-1). | **Q6.30 accepted for v1**: microVM per job, gVisor only for tier-1 jobs, gated managed sandbox as fallback, no plain containers. Closes the sandbox part of A5 U5-1. |
 | D-4 | Q6.29 contradicts itself (PostgreSQL full-text vs BM25). | **BM25 in-process, SQLite FTS5 as persistent option.** PostgreSQL FTS not used. |
 | D-5 | Providers: candidate stack "Claude and Tinker"; A2 D-6 Claude, ChatGPT + Tinker; Q6.27 Claude primary, OpenAI secondary, Tinker conditional. | **Claude and ChatGPT for main tasks; primary/secondary decided later (U6-6); Tinker lower priority.** Consistent with A2 D-6; A2 not edited. Deterministic fixture adapter for tests (Q6.27). |
@@ -586,8 +582,10 @@ Each arrow is a hand-off of authority backed by a different kind of evidence, no
 | D-9 | Two repository layouts (Q6.6 vs Q6.23). | **Left open (U6-2).** |
 | D-10 | Component ownership: answers give authority and data ownership; ADRs name "Backend Engineer". | 6.6 shows **authority and data ownership only**. ADR owners = Deepika. |
 | D-11 | ADR numbering: A2 uses ADR-001–007; answers use ADR-6-xxx. | **Continue at ADR-008.** A6 records the status of ADR-001–007. |
-| D-12 | Recovery verdict names in Q6.20 (RECOVERY_VERIFIED, RECOVERY_FAILED, PARTIAL_RECOVERY, RECOVERY_INCONCLUSIVE, REGRESSION_DETECTED) differ from A7 Q7.13. | **A7 names used** (A7 D-15): RECOVERED, PARTIALLY_RECOVERED, NOT_RECOVERED, REGRESSION_DETECTED, INCONCLUSIVE. |
+| D-12 | Recovery verdict names in Q6.20 (RECOVERY_VERIFIED, RECOVERY_FAILED, PARTIAL_RECOVERY, RECOVERY_INCONCLUSIVE, REGRESSION_DETECTED) differ from A7 Q7.13. | **A7 names used** (A7 D-15): RECOVERED, PARTIALLY_RECOVERED, NOT_RECOVERED, REGRESSION_DETECTED, INCONCLUSIVE. **Amended by D-15.** |
 | D-13 | Q6.21 keeps all artifact bytes out of the database; A7 Q7.17 stores small immutable artifacts in PostgreSQL BYTEA. | **A7 D-16 applies**: small artifacts in BYTEA, large in object storage, behind one storage adapter; size threshold set at build time. |
+| D-14 | Layer 11 (A11 D-1, D-2, D-16) brings the Trusted Dispatcher into v1 and removes the human release path. | **Amended after L11:** DU-07 is v1 for `deploy_artifact` only, after human approval. Automatic rollback and other catalog actions stay later phase. Diagrams A–D updated. Amends D-2. (Deepika, 2026-12-18) |
+| D-15 | Layer 11 (A11 D-6) sets recovery verdict names from Q11.88. | **Amended after L11:** verdicts are **VERIFIED, FAILED, INCONCLUSIVE**. Partial recovery and regression count as FAILED. Amends D-12. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 
@@ -612,7 +610,7 @@ Each arrow is a hand-off of authority backed by a different kind of evidence, no
 
 | Conflict | With | Decision |
 |---|---|---|
-| Platform execution and auto-rollback | A1 §1.5, A4 D-1, A5 D-1 | D-2: later phase |
+| Platform execution and auto-rollback | A1 §1.5, A4 D-1, A5 D-1 | D-2: later phase; dispatcher amended by D-14 (v1, `deploy_artifact` only); auto-rollback still later phase |
 | Sandbox tier open | A5 U5-1 | D-3: microVM (Q6.30) |
 | Language open | A2 D-1 | D-6: Python; A2 updated |
 | Providers | A2 D-6 | D-5: consistent |

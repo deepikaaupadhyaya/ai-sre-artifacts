@@ -11,9 +11,9 @@ flowchart TD
     DG -->|inconclusive| INC["Inconclusive record + handoff<br/>FR-012"]
     DG -->|accepted by human| PT["Patch in sandbox → tests → PR<br/>FR-013, FR-014"]
     PT --> RV{{"Human review + approval<br/>bound to commit hash · FR-015"}}
-    RV --> HUM["v1: human applies the change<br/>through the normal release process"]
-    RV -. later phase .-> EX["Platform-executed canary rollout<br/>+ auto-rollback · FR-016"]
-    HUM --> VR["Recovery verification<br/>FR-017"]
+    RV --> DSP["v1: Trusted Dispatcher deploys<br/>the approved artifact · deploy_artifact only<br/>FR-016 (D-11)"]
+    RV -. later phase .-> EX["Canary rollout + auto-rollback<br/>FR-016 later-phase part"]
+    DSP --> VR["Recovery verification<br/>FR-017"]
     EX -.-> VR
     VR --> CL{{"Human confirms closure"}}
     X(["Cancel at any point<br/>FR-018"]) -.-> Q

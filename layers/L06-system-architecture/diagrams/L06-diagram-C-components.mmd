@@ -23,15 +23,14 @@ flowchart TB
     subgraph DU8["DU-08 Recovery verifier"]
         recovery
     end
-    subgraph DU7["DU-07 Dispatcher · later phase"]
+    subgraph DU7["DU-07 Dispatcher · v1: deploy_artifact only (D-14)"]
         execution
     end
     SH["Shared, every unit: contracts · audit · notification · infrastructure"]
 
     repair_planning -->|patch by hash| sandbox_control
     repair_verification -->|signed attestation| approval
-    approval -.->|action ID only| execution
-    approval -->|v1: release record| recovery
+    approval -->|action ID only| execution
+    execution -->|execution outcome| recovery
 
     classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
-    class DU7,execution later

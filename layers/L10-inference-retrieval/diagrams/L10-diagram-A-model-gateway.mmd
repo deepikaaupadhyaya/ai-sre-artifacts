@@ -1,0 +1,21 @@
+flowchart TB
+    SK["Skill / activity (A9)<br/>diagnose_incident · evaluate_diagnosis · …"] -->|"canonical ModelRequest<br/>(logical model, required capabilities)"| GW
+    subgraph GW["Model Gateway (application-owned)"]
+        V["1 Validate request + trusted context<br/>(tenant, limits, data policy from app, not agent)"]
+        BR["2 Budget reservation (§10.5)<br/>+ admission: rate / concurrency (§10.6)"]
+        RD["3 Redact · assemble manifest"]
+        RT["4 Router: capability registry →<br/>eligible models only (NO_COMPATIBLE_MODEL otherwise)"]
+        NV["6 Normalize · validate in layers<br/>syntax → schema → cross-field → refs → grounding → policy"]
+        ST["7 Settle usage · record ModelAttempt<br/>raw response by hash"]
+        V --> BR --> RD --> RT
+    end
+    RT --> AC["Claude adapter (§10.3)"]
+    RT --> AT["Tinker adapter (§10.4)<br/>lower priority"]
+    RT --> AO["OpenAI adapter (§10.3)"]
+    RT --> AF["Fixture adapter (tests)"]
+    AC --> P1["Anthropic API"]
+    AO --> P3["OpenAI API"]
+    AT --> P2["Tinker"]
+    AC & AO & AT & AF -->|"5 provider outcome"| NV
+    NV --> ST
+    ST -->|"canonical ModelResult<br/>(typed content blocks)"| SK

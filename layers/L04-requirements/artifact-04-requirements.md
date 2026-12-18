@@ -6,6 +6,8 @@
 **Sources:** `inputs/conversation_log.docx` (final answers, Q4.1–Q4.34). The group discussion is used only for the conversation log.
 **Status:** Draft v1 · **Reviewed by:** — · **Date:** 2026-12-17
 
+> **Amended after L11 (2026-12-18, A11 D-1, D-2, D-11, D-12, D-16).** FR-016 is now partly v1: after human approval, the Trusted Dispatcher deploys the approved artifact (`deploy_artifact` only). Canary, automatic rollback and other operations stay later phase. The human release path is removed. T-1 patch row set to the 10-min repair-stage cap. U4-4 closed. See D-11.
+
 > **Layer rule (worksheet):** distinguish *what the system does* from *how well it must do it*. Every requirement must be measurable. A requirement that can't be tested is not yet a requirement. In Part C, every unmeasured value is marked **provisional**.
 
 ## Section tracker
@@ -42,9 +44,9 @@ flowchart TD
     DG -->|inconclusive| INC["Inconclusive record + handoff<br/>FR-012"]
     DG -->|accepted by human| PT["Patch in sandbox → tests → PR<br/>FR-013, FR-014"]
     PT --> RV{{"Human review + approval<br/>bound to commit hash · FR-015"}}
-    RV --> HUM["v1: human applies the change<br/>through the normal release process"]
-    RV -. later phase .-> EX["Platform-executed canary rollout<br/>+ auto-rollback · FR-016"]
-    HUM --> VR["Recovery verification<br/>FR-017"]
+    RV --> DSP["v1: Trusted Dispatcher deploys<br/>the approved artifact · deploy_artifact only<br/>FR-016 (D-11)"]
+    RV -. later phase .-> EX["Canary rollout + auto-rollback<br/>FR-016 later-phase part"]
+    DSP --> VR["Recovery verification<br/>FR-017"]
     EX -.-> VR
     VR --> CL{{"Human confirms closure"}}
     X(["Cancel at any point<br/>FR-018"]) -.-> Q
@@ -154,7 +156,7 @@ Columns follow the worksheet: ID · Description · Priority · Measurement · Ac
 | FR-013 | 4.9 | Convert an accepted diagnosis into a proposed patch. Only from a human-accepted (or explicitly requested high-confidence) diagnosis. Check faster mitigations first. Patch brief → locate fault → **reproduce first** → smallest fix on an isolated sandbox branch with no production credentials → self-review → PR labelled AI-generated → owner review | TBD | Patches with reproduction | No patch from inconclusive or competing diagnoses. No automated merge. Every patch is logged and replayable | Pipeline tests | **MVP** (M-number set in L13) |
 | FR-014 | 4.10 | Test patches in layers: reproduction (fails before, passes after, for the right reason) → static checks → existing suite vs baseline → new tests with mutation check → behavioural diff → traffic replay → staging under incident conditions → compatibility → independent review → canary | TBD | Verification level reported on the PR: **L0** unverified · **L1** reproduced and fixed · **L2** regression-hardened · **L3** realistic · **L4** production-confirmed | Higher-risk areas (auth, payments, migrations, infrastructure) need a higher level before full rollout | Test-harness checks | **MVP** (M-number set in L13) |
 | FR-015 | 4.11 | Human review and authorization. Compute a risk tier → route reviewers (low: 1 owner. medium: + incident commander. high: 2 reviewers incl. 1 independent + domain approver) → one-page review package → checklist (written note for medium/high) → decision (approve, approve with conditions, request changes, reject, escalate). Expedited path for P0 | TBD | Approvals bound to commit hash | The agent can't approve its own patch. The requester can't be the sole approver. Any new commit, test or plan change invalidates the approval | Audit, seeded flawed patches | **MVP** (M-number set in L13) |
-| FR-016 | 4.12 | **[later phase]** Platform-executed rollout: re-validate approval at execution, build once and sign, pre-deploy checks, per-service lock, canary, pre-agreed thresholds, **automatic rollback on breach**, staged expansion, human stop overrides. **v1:** a human applies the approved change through the normal release process (D-1) | TBD | Rollout stage records | Never proceeds on a stale approval. One change at a time per service | Staging rollout tests | TBD (later phase) |
+| FR-016 | 4.12 | Platform-executed rollout. **v1 (D-11, A11 D-1, D-2):** after human approval, the Trusted Dispatcher deploys the verified artifact with `deploy_artifact`, the only v1 operation: re-validate approval at execution, build once (signing decided in L13, A11 D-4), pre-deploy checks, per-service lock, expected-revision check. Rollback in v1 = a new approved `deploy_artifact` of the previous verified artifact (A11 D-3). **[later phase]:** canary with pre-agreed thresholds, **automatic rollback on breach**, staged expansion, human stop overrides, any other operation | TBD | Rollout stage records | Never proceeds on a stale approval. One change at a time per service | Staging rollout tests | TBD (v1 part per A11; rest later phase) |
 | FR-017 | 4.13 | Verify recovery. Recovery definition fixed **before** the repair. Compare to baseline. Check symptom, user-impact and system-health signals from more than one source. Stabilization hold by priority, **open (U4-4)**: minimum 15 min, up to several hours for P0/P1 (prov.). Check for hidden damage and regressions | TBD | Outcome class: recovered · partially recovered · not recovered · recovered, cause unconfirmed · indeterminate | A missing source counts as a gap, not as healthy. Relapse monitoring after closure. **A human confirms closure** | Seeded recovery scenarios | TBD |
 | FR-018 | 4.14 | Cancellation is a controlled state transition, not a delete. Options: stop the investigation / withdraw the incident / close as resolved. Authority checked, reason required, impact preview, work halted by type. An in-flight deployment is paused and needs a decision **[later phase]** | TBD | Final-state summary | Never leaves production half-changed. Nothing deleted. Reversible. Idempotent and race-safe. Doesn't suppress future alerts | Race tests | TBD |
 | FR-019 | 4.15 | One append-only timeline per incident covering every human, AI and system action. Each entry: timestamp (event and recorded), actor, action type, summary, reason, links, outcome, detail, integrity data. Views: stream, filters, key moments, causal links, swimlanes, metric overlay, replay. API and export | TBD | Completeness check against sources of truth | Corrections are new entries. Entries written before the next step proceeds. AI statements labelled | Periodic completeness check | TBD |
@@ -204,7 +206,7 @@ Columns follow the worksheet: ID · Description · Priority · Measurement · Ac
 | Evidence collection phase | 3 min | 5 min | 10 min |
 | First diagnosis shown (deterministic stage) | 1 min | 2 min | 5 min |
 | Full diagnosis run | 10 min | 15 min | 30 min |
-| Patch generation and testing | 45 min | 60 min | 4 h |
+| Patch generation and testing (repair stage, A11 D-12) | 10 min | 10 min | 10 min |
 | Soft limit, whole investigation | 30 min | 1 h | 4 h |
 | Hard ceiling, whole investigation | 4 h | 8 h | 24 h |
 | *Time to first findings (A2 §2.4)* | *2–5 min* | *5–10 min* | *10–15 / 15–20 min* |
@@ -278,7 +280,7 @@ All confirmed by Deepika, 2026-12-17.
 
 | ID | Conflict found in the sources | Decision |
 |---|---|---|
-| D-1 | Q4.11/Q4.12 have the platform deploy the approved patch (canary, scoped credentials) and **roll back automatically on its own authority**. A1 D-4, A2 §2.6 and A3 (Q3.14) say v1 has no production write access, a human applies the change, and a human approves rollback. | Platform execution and auto-rollback are **later-phase requirements** (FR-016 and the related clauses in FR-018, NFR-003, NFR-006, NFR-010). **v1:** a human applies the approved change through the normal release process. |
+| D-1 | Q4.11/Q4.12 have the platform deploy the approved patch (canary, scoped credentials) and **roll back automatically on its own authority**. A1 D-4, A2 §2.6 and A3 (Q3.14) say v1 has no production write access, a human applies the change, and a human approves rollback. | Platform execution and auto-rollback are **later-phase requirements** (FR-016 and the related clauses in FR-018, NFR-003, NFR-006, NFR-010). **v1:** a human applies the approved change through the normal release process. **Amended by D-11.** |
 | D-2 | Layer 4 uses Sev 1 / Sev 2 / Sev 3-and-below. A2 and A3 use P0–P3. | **Sev 1 = P0, Sev 2 = P1, Sev 3 and below = P2–P3.** |
 | D-3 | Q4.21 per-investigation spend (P0 $100 / $300) vs A2 per-incident caps ($0.25–$5) and monthly budget ($150 or $300, U2-1). | **Both recorded, left open** (Table T-2). Added to open unknowns as U4-1. |
 | D-4 | Q4.20 time limits vs A2 "time to first findings" (P0 2–5 min, …). | **Q4.20 values used.** A2's figures kept as the "time to first findings" row in T-1. |
@@ -286,8 +288,9 @@ All confirmed by Deepika, 2026-12-17.
 | D-6 | The worksheet needs Priority and Milestone for every requirement. The answers give "Must" for Q4.28–Q4.29 only, and milestones TBD. | **Priority and milestone TBD** unless the answer states them. Milestones are set in Layer 13. |
 | D-7 | The final answers' internal cross-references use shifted question numbers (e.g. "Q4.17" for crash recovery, "Q4.18" for spend). No ID was given for Q4.28. | Register rows cite the worksheet's actual Q numbers. Q4.28 = **NFR-P1** (next to NFR-P2–P5). |
 | D-8 | Q4.34 sets a 50 cap (10/10/30 split). A2 D-2: v1 sized for 3–5, ceiling 30. | **Ceiling 30, sized 3–5 (A2).** Reserved split decided after load test. Q4.34 sub-caps kept as provisional. |
-| D-9 | A1 §1.7 left automatic code fixes out of the MVP, while FR-013 to FR-015 had milestone TBD. | **FR-013 (patch generation), FR-014 (patch testing) and FR-015 (patch review) are in the MVP.** A1 updated (A1 D-6). Deployment stays human-applied in v1 (D-1). |
+| D-9 | A1 §1.7 left automatic code fixes out of the MVP, while FR-013 to FR-015 had milestone TBD. | **FR-013 (patch generation), FR-014 (patch testing) and FR-015 (patch review) are in the MVP.** A1 updated (A1 D-6). Deployment stays human-applied in v1 (D-1). **Amended by D-11.** |
 | D-10 | A5 (Q5.6, Q5.13, Q5.24) requires on-behalf-of credentials; FR-008 said read-only least-privilege credentials. | FR-008 updated: delegated per-requester (on-behalf-of), short-lived, scoped (A5 D-3). |
+| D-11 | Layer 11 (A11 D-1, D-2, D-11, D-12, D-16) brings platform execution into v1, removes the human release path, sets the repair-stage cap and the observation window. | **Amended after L11:** FR-016 split: approved `deploy_artifact` by the Trusted Dispatcher is v1; canary, auto-rollback and other operations stay later phase. T-1 "Patch generation and testing" = 10 min for all priorities (A11 D-12). U4-4 closed (A11 D-11). Amends D-1 and D-9. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 
@@ -308,14 +311,14 @@ Only values the final answers mark as provisional or unmeasured. Reviewed by Dee
 | U4-1 | Which spend limits apply: Q4.21 or A2 §2.4 (links to U2-1) | Deepika | NFR-006 |
 | U4-2 | Reserved concurrency split under the 30 ceiling | Deepika | NFR-017 |
 | U4-3 | Milestone for every requirement | Deepika | Layer 13 |
-| U4-4 | Post-fix watch and stabilization window by priority. Team's current view: 15 min minimum for every incident; 15–30 min typical; a few hours for blocker / high-priority incidents (P0/P1). A3 says ≥ 15 min (A3-3), FR-017 says 30 min to several hours. To revisit once later layers give concrete data | Deepika | FR-017, A3-3 |
+| U4-4 | Post-fix watch and stabilization window by priority. Team's current view: 15 min minimum for every incident; 15–30 min typical; a few hours for blocker / high-priority incidents (P0/P1). A3 says ≥ 15 min (A3-3), FR-017 says 30 min to several hours. To revisit once later layers give concrete data  **Closed by A11 D-11 (2026-12-18):** 15-min floor plus the Q11.86 failure-type windows after a stabilization period | Deepika | FR-017, A3-3 |
 | U4-5 | Whether NFR-009 (independent, immutable backups in a separate account/region) and NFR-010 (minimum viable service on independent infrastructure, warm standby in a second region, Q4.25) are in v1, given A2's single environment (D-7) and ~$500/month budget (§2.4) | Deepika | NFR-009, NFR-010, A2 §2.1/§2.4 |
 
 ## Conflicts with earlier artifacts
 
 | Conflict | With | Decision |
 |---|---|---|
-| Platform execution / auto-rollback | A1 §1.5 + D-4, A2 §2.6, A3 Q3.14 | D-1: later phase |
+| Platform execution / auto-rollback | A1 §1.5 + D-4, A2 §2.6, A3 Q3.14 | D-1: later phase; execution amended by D-11 (v1, `deploy_artifact` only) |
 | Severity labels | A2 §2.4, A3 D-4 | D-2: mapping |
 | Spend limits | A2 §2.4, U2-1 | D-3: open |
 | Time limits | A2 §2.4 | D-4 |

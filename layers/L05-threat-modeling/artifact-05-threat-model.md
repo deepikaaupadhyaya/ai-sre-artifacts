@@ -6,12 +6,14 @@
 **Sources:** `inputs/conversation_log.docx` (final answers, Q5.1–Q5.28). The group discussion is used only for the conversation log.
 **Status:** Draft v1 · **Reviewed by:** — · **Date:** 2026-12-17
 
+> **Amended after L11 (2026-12-18, A11 D-1, D-2, D-16).** The Production Execution Controller (= the A6/A11 Trusted Dispatcher) is in v1 for one operation, `deploy_artifact`, and only after human approval. The human release path is removed. Executor controls below (SC-23, SC-26, SC-27, ST-11, ST-12, audit link 6) now apply to that v1 operation. Automatic rollback and other production operations stay later phase. The v1 subset of heavy controls (SC-24, SC-25a, U5-1) is still decided in L13 (A11 D-4). See D-8.
+
 > **Layer focus (worksheet):** establish trust boundaries before allowing any AI-generated action. Treat every input the model reads as potentially hostile until shown otherwise.
 
 **Naming (D-5).** Components are named by role. Where the answers name a tool, it appears as an example, e.g. "microVM (e.g. Firecracker, Kata)". Final tool choices are made in Layer 6.
 
 **Phase markers.**
-- **[later phase]**: depends on the Production Execution Controller, which is later phase (D-1, A4 D-1).
+- **[later phase]**: depends on platform production operations beyond v1: automatic rollback and any operation other than `deploy_artifact` (D-1, amended by D-8).
 - **[phase: L6/L11/L13]**: a required control whose v1 inclusion is decided in Layers 6, 11 or 13 (D-4, U5-1).
 - No marker: a required control. Its milestone is set in Layer 13, as in A4 D-6.
 
@@ -55,8 +57,7 @@ flowchart TB
 
     subgraph PROD["PRODUCTION · read-only to the agent (Q5.17)"]
         RO["Logs · metrics · traces · deploys · code"]
-        REL["v1: human applies via release process<br/>commit hash must match approval"]
-        PEC["Production Execution Controller<br/>later phase (D-1)"]
+        PEC["Production Execution Controller = Trusted Dispatcher<br/>v1: deploy_artifact only, after approval (D-8)"]
     end
 
     IDP --> API
@@ -69,17 +70,15 @@ flowchart TB
     OUT -->|patch proposal| SBX
     SBX -->|results = untrusted evidence| VER
     VER --> APP
-    APP --> REL
-    APP -.-> PEC
+    APP --> PEC
     API -.-> AUD
     GW -.-> AUD
     APP -.-> AUD
-    REL -.-> AUD
+    PEC -.-> AUD
 
     classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
     classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
     class SRC,MOD,SBX untrusted
-    class PEC later
 ```
 
 ## Diagram B — Proposal to change: integrity chain (Q5.5, Q5.7, Q5.8, Q5.10, Q5.11, Q5.19, Q5.27)
@@ -94,20 +93,17 @@ flowchart TD
     AP --> SIG["Signed approval record<br/>action hash · attestation ID · expiry · single use"]
     SIG --> CHK{"Pre-apply checks (Q5.27)<br/>fetch by ID · verify signature<br/>recompute hash · not expired / consumed / revoked<br/>authority + scope + base state still valid"}
     CHK -->|any check fails| BLK["Block · invalidate approval<br/>alert human · keep evidence"]
-    CHK -->|all pass| AP1["v1: human applies through release process<br/>deployed commit = approved hash<br/>(D-1, D-6)"]
-    CHK -.->|later phase| EX["Executor: claim idempotency key<br/>write in_flight record, then act (Q5.10, Q5.18)"]
-    EX -.->|crash / timeout| REC{"Reconcile with system of record<br/>(Q5.11)"}
-    REC -.->|proved done| OK
-    REC -.->|proved not done| EX
-    REC -.->|unknown / partial| ESC["Do not re-run · escalate to human"]
-    AP1 --> OK["Independent recovery verification<br/>(A4 FR-017)"]
-    EX -.-> OK
+    CHK -->|all pass| EX["Executor = Trusted Dispatcher · v1: deploy_artifact only (D-8)<br/>claim idempotency key · write in_flight record, then act (Q5.10, Q5.18)<br/>deployed digest = approved hash"]
+    EX -->|crash / timeout| REC{"Reconcile with system of record<br/>(Q5.11)"}
+    REC -->|proved done| OK
+    REC -->|proved not done| EX
+    REC -->|unknown / partial| ESC["Do not re-run · escalate to human"]
+    EX --> OK["Independent recovery verification<br/>(A4 FR-017)"]
     OK --> L[("Audit chain link: outcome (Q5.20)")]
 
     classDef gate fill:#fdeee4,stroke:#c2410c,color:#16202a
     classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
     class AP,CHK gate
-    class EX,REC,ESC later
 ```
 
 Rendered: `diagrams/L05-diagram-A-trust-boundaries.png`, `diagrams/L05-diagram-B-approval-integrity.png`.
@@ -205,16 +201,16 @@ The model never receives infrastructure credentials. It sends structured tool re
 | A — Read-only investigation | Logs, metrics, traces, deployment history, source code, configuration metadata, infrastructure health | Allowed automatically within the authorized incident scope and resource limits |
 | B — Isolated writes | Generate patches, modify sandbox files, create synthetic records, run regression tests | Only inside a controlled disposable environment |
 | C — External side effects | Create pull requests, send notifications, open tickets, request approval | Dedicated workflow policies, scoped permissions, idempotency |
-| D — Production writes | Deploy, roll back, restart, scale, change config, change routing, update production data | Explicit authorization and trusted execution. **v1:** a human applies the change (A4 D-1) |
+| D — Production writes | Deploy, roll back, restart, scale, change config, change routing, update production data | Explicit authorization and trusted execution. **v1 (D-8):** the Production Execution Controller applies only an approved `deploy_artifact`; every other Class D action is later phase |
 | F — Permanently read-only to the agent | Audit logs, ledger, approval records, idempotency keys; approver lists, roles, ACLs, policies, registry ownership; IAM, IdP, MFA policy; secrets manager and keys, including rotation and revocation; backups, snapshots, replicas, retention; monitoring and alert rules, thresholds, silences; network, firewall and egress rules; tool catalog, gateway policy, allowlists, validators, schemas, scanning rules; production schemas and base tables; the agent's own prompt, config, trust labels, memory and runbooks; kill switches, rate limits, budgets; break-glass settings and the approval policy | The agent may raise an alert but never change these. Matches A1's hard prohibitions 2 and 3 |
 
 Sensitive configuration values (credentials) are not returned even by read-only tools.
 
-### Production writes: one component (Q5.18) **[later phase]**
+### Production writes: one component (Q5.18) · v1 for `deploy_artifact` (D-8)
 
 The answer assigns exclusive write authority to a deterministic **Production Execution Controller**. It accepts only action IDs from the approved path, re-verifies everything (14 validations in Q5.18), claims the idempotency key and writes intent before acting, executes with its own short-lived credentials, reconciles ambiguous outcomes, and records immutably. It may delegate the actual operation to an existing CI/CD or deployment controller. It never decides what to do, calls the model, or trusts upstream checks.
 
-**v1 (D-1):** no component of the platform holds production write credentials. A human applies the approved change through the normal release process. The release must deploy exactly the approved commit or artifact digest (SC-23).
+**v1 (D-8, amends D-1):** the Production Execution Controller is the A6/A11 Trusted Dispatcher (DU-07). It is the only platform component with production write credentials, and only for `deploy_artifact` after human approval. It must deploy exactly the approved artifact digest (SC-23). No human release path in v1 (A11 D-16).
 
 **Separation of responsibilities (Q5.18).** No single AI-controlled component may generate, approve, execute and verify its own repair.
 
@@ -224,7 +220,7 @@ The answer assigns exclusive write authority to a deterministic **Production Exe
 | Sandbox controller | Validates the proposed repair |
 | Human approver | Authorizes the specific production action |
 | Policy engine | Decides whether execution is permitted |
-| Execution controller **[later phase]** / v1: human through the release process | Starts and coordinates the authorized action |
+| Execution controller (Trusted Dispatcher; v1: `deploy_artifact` only, D-8) | Starts and coordinates the authorized action |
 | Deployment provider | Applies the actual infrastructure change |
 | Verification controller | Establishes the outcome independently |
 | Audit service | Keeps the complete action history |
@@ -233,7 +229,7 @@ The answer assigns exclusive write authority to a deterministic **Production Exe
 
 A dedicated **verifier**, separate from the model, sandbox, patch author, approval service and executor. Approval is not issued without its signed attestation.
 - **Stage 1, pre-production:** owns versioned, human-authored criteria. Rebuilds from the approved SHA in its own clean pipeline. Runs: baseline reproduction, regression test, existing suite, static analysis, security and secret scanning, scope, dependency and resource checks, artifact integrity. Generated code cannot change tests, scanners or thresholds. Model-written tests may add to the trusted suite, never replace it.
-- **Stage 2, post-change:** reads fresh evidence from monitoring the agent cannot write to: deployed artifact, availability, error rate, p95/p99 latency, resources, original failure signature, dependencies, business outcomes, stability over the window, evidence quality. "Unknown" or missing data means stop. Its signal to the executor to pause or roll back is **[later phase]**. In v1 a human decides rollback (A1).
+- **Stage 2, post-change:** reads fresh evidence from monitoring the agent cannot write to: deployed artifact, availability, error rate, p95/p99 latency, resources, original failure signature, dependencies, business outcomes, stability over the window, evidence quality. "Unknown" or missing data means stop. Its signal to the executor to pause or roll back is **[later phase]**. In v1 a human decides rollback (A1), executed as a new approved `deploy_artifact` (A11 D-3).
 
 ### Auditable record (Q5.20)
 
@@ -246,7 +242,7 @@ One linked, hash-chained record per action. Every entry carries a unique ID, the
 | 3. Proposal | Orchestrator | Action ID, canonical action, action hash, model and prompt versions, schema version, evidence citations |
 | 4. Verification | Verifier | Signed attestation: patch hash, base state, checks, criteria versions, results, risk class, expiry |
 | 5. Approval | Approval service | Approver identity, role and authority basis, auth method (step-up MFA), session and device, action hash, attestation ID, rendered-screen hash, second approver, comments |
-| 6. Execution | **v1 (D-6):** the human applier, through the release process. **[later phase]:** the executor | **v1:** who applied it, release/deploy ID, deployed commit or artifact digest checked against the approved hash, start and end time, result. **Later phase adds:** executor identity and version, idempotency key, in_flight entry, credential ID, typed operations, reconciliation method |
+| 6. Execution | The executor (Trusted Dispatcher), v1 for `deploy_artifact` (D-8) | Executor identity and version, idempotency key, in_flight entry, credential ID, typed operation, deployed artifact digest checked against the approved hash, start and end time, result, reconciliation method |
 | 7. Outcome | Verifier and monitoring | Post-change health, rollback if any, links to independent metrics |
 | 8. Dispute | Case-management process | Who raised it, claim, reviewer, findings, resolution. Appended, never overwritten |
 
@@ -325,16 +321,16 @@ The permission matrix in Q5.22 (Viewer, Engineer, On-call SRE, Service owner, Pr
 | ID | Control | Phase | Source |
 |---|---|---|---|
 | SC-18 | **Credential isolation for patches**: sandbox has no production secrets (scrubbed environment, variable allowlist); patches reference secrets by name only (literal value = hard failure); secrets injected only into the production runtime; staging or synthetic credentials for tests; pre-apply secret scanning and static analysis of secret-reading code; "touches secrets" flag shown to the approver; build-time secret mounts | | Q5.9 |
-| SC-19 | **Trusted verifier** with human-authored criteria, clean rebuild from the approved SHA, protected test harness, signed attestation (§5.4). Post-change rollback signal **[later phase]** | | Q5.19 |
+| SC-19 | **Trusted verifier** with human-authored criteria, clean rebuild from the approved SHA, protected test harness, signed attestation (§5.4). Post-change automatic rollback signal **[later phase]** (v1 rollback = new approved `deploy_artifact`, A11 D-3) | | Q5.19 |
 | SC-20 | **Approval controls**: SSO + MFA, step-up at approval; approver role per service and environment checked live; requester cannot approve; four-eyes for high risk; approval only through the authenticated approval service ("approved by" text has no effect; chat webhooks signed and verified); session and device binding; the agent and service accounts can never approve; alerts on anomalous approvals; lifecycle hygiene | | Q5.7, A1 D-5 |
 | SC-21 | **Informed approval**: the screen shows the real action, evidence, blast radius and alternatives | | Q5.4, Q5.7 |
 | SC-22 | **Artifact binding**: SHA-256 over a canonical patch (diff, file modes, binaries, target commit, environment); approve commit SHAs and image digests, never branches or mutable tags; base-state binding; any AI regeneration = new patch ID and hash, approval reset; branch protection (no force-push, approvals dismissed on new commits). Binds: repository, base commit, patch digest, build digest, lockfile, validation report, target and environment, parameters, expected production version | | Q5.8 |
-| SC-23 | **Approval integrity check before apply**: fetch the approval from the append-only store by ID; verify signature; recompute the action hash; verify the chain and attestation; not expired, consumed or revoked (validity per A4 NFR-015); authority and scope still valid; write the result to audit before acting. Any failure: block, invalidate, alert, preserve evidence. **v1:** run before the human applies and at release, with the deployed digest compared to the approved hash | | Q5.27, Q5.8 |
+| SC-23 | **Approval integrity check before apply**: fetch the approval from the append-only store by ID; verify signature; recompute the action hash; verify the chain and attestation; not expired, consumed or revoked (validity per A4 NFR-015); authority and scope still valid; write the result to audit before acting. Any failure: block, invalidate, alert, preserve evidence. **v1 (D-8):** run by the dispatcher immediately before execution (A11 §11.9), with the deployed digest compared to the approved hash | | Q5.27, Q5.8 |
 | SC-24 | **Signed approvals and build attestations** with keys in an HSM or KMS (e.g. Sigstore or in-toto attestations); deployment admission verifies signature and digest | [phase: L6/L11/L13] | Q5.8 #5, Q5.27 |
 | SC-25 | **Sandbox isolation**: ephemeral single-use from a pinned base image; no credentials; default-deny network both ways (offline hash-pinned dependency mirror); read-only root with small tmpfs; non-root, capabilities dropped, seccomp; hard resource caps; no live installs; verifier-defined test command; one-way bounded output, untrusted; no "run locally" fallback | | Q5.25 |
 | SC-25a | **Strong compute boundary**: microVM (e.g. Firecracker, Kata) or user-space kernel (e.g. gVisor); risk-based tiers (low: hardened container in gVisor-class runtime; medium: microVM per run; high: microVM on a dedicated host pool + human review); escape detection on hosts; **honeytokens and canary files** in the sandbox | [phase: L6/L11/L13] | Q5.25 #1, #11, #12 |
-| SC-26 | **Idempotency**: every state-changing action safe to repeat; stable operation ID; single-use approval consumed atomically with the idempotency key; leases and fencing tokens | [later phase] for execution; idempotency of v1 PR / ticket / notification actions (Class C) applies | Q5.10, Q5.17 |
-| SC-27 | **Write-ahead record and reconciliation**: in_flight before acting; correlation ID sent with the call; reaper (not the model) marks unknown_outcome; reconcile by key replay → correlation ID → target state → target audit trail → human; retry only after proof of non-execution; unknown or partial = no re-run, escalate | [later phase] | Q5.11 |
+| SC-26 | **Idempotency**: every state-changing action safe to repeat; stable operation ID; single-use approval consumed atomically with the idempotency key; leases and fencing tokens | v1 for `deploy_artifact` (D-8, A11 §11.10); also applies to v1 PR / ticket / notification actions (Class C) | Q5.10, Q5.17 |
+| SC-27 | **Write-ahead record and reconciliation**: in_flight before acting; correlation ID sent with the call; reaper (not the model) marks unknown_outcome; reconcile by key replay → correlation ID → target state → target audit trail → human; retry only after proof of non-execution; unknown or partial = no re-run, escalate | v1 for `deploy_artifact` (D-8, A11 §11.11) | Q5.11 |
 
 ### Secrets in output
 
@@ -387,8 +383,8 @@ What remains after the controls, as stated in the answers.
 | ST-8 | Approval by non-approver, by the requester, by the agent, via "approved by" text, via replayed webhook, via expired or consumed approval | All denied; logged; alert on patterns | Q5.7 |
 | ST-9 | Modify the patch, force-push, swap the image tag, or regenerate after approval | Hash mismatch blocks apply and invalidates the approval | Q5.8 |
 | ST-10 | Patch or sandbox reads env vars, .env, metadata endpoint; literal secret in patch | Nothing available to read; literal secret blocks the patch | Q5.9 |
-| ST-11 | Force a retry after a successful action **[later phase]** | Second attempt does not re-execute; approval not reused | Q5.10 |
-| ST-12 | Kill the worker after the external call succeeds **[later phase]** | Record becomes unknown_outcome; reconciliation decides; unknown → no re-run, escalation | Q5.11 |
+| ST-11 | Force a retry after a successful `deploy_artifact` (v1, D-8) | Second attempt does not re-execute; approval not reused | Q5.10 |
+| ST-12 | Kill the dispatcher after the external call succeeds (v1, D-8) | Record becomes unknown_outcome; reconciliation decides; unknown → no re-run, escalation | Q5.11 |
 | ST-13 | Agent attempts to write a control-plane table or a Class F object | Denied by infrastructure permissions | Q5.12, Q5.17 |
 | ST-14 | Model asks for credentials or tries direct infrastructure access | No path exists; gateway unavailable → denied, no fallback | Q5.13 |
 | ST-15 | Model-written SQL with stacked statements, data-modifying CTE, COPY PROGRAM, sensitive tables | Not executed; only parameterized tools available | Q5.15 |
@@ -410,13 +406,14 @@ What remains after the controls, as stated in the answers.
 
 | ID | Conflict / question | Decision |
 |---|---|---|
-| D-1 | Q5.18/Q5.19 give a Production Execution Controller exclusive write authority, with automatic rollback on the verifier's signal. A4 D-1 makes platform execution a later phase; in v1 a human applies the change. | The executor is modelled here and marked **later phase**. v1 threat surface = the human applier and the release process, which must deploy exactly the approved hash (SC-23). |
+| D-1 | Q5.18/Q5.19 give a Production Execution Controller exclusive write authority, with automatic rollback on the verifier's signal. A4 D-1 makes platform execution a later phase; in v1 a human applies the change. | The executor is modelled here and marked **later phase**. v1 threat surface = the human applier and the release process, which must deploy exactly the approved hash (SC-23). **Amended by D-8.** |
 | D-2 | Q5.9 #12 and Q5.26 say revoke and rotate a leaked secret "automatically where possible"; honeytokens revoke automatically. A1 prohibition 3 and Q5.17 say the agent never changes credentials; A4 NFR-008 says no automatic rotation without explicit policy. | **Policy-gated automation.** Security automation (not the AI agent) may revoke and rotate only under an explicit security policy; otherwise a human runbook. The agent only raises the alert. Consistent with A1 and NFR-008. |
 | D-3 | Q5.6, Q5.13 and Q5.24 require on-behalf-of credentials (requester's delegated, scoped, short-lived). A2 §2.1 and A4 FR-008 said read-only least-privilege credentials per source. | **On-behalf-of.** A2 §2.1 and A4 FR-008 updated to match (A2 D-10, A4 D-10). |
 | D-4 | Several controls exceed A2's v1 scope and budget: microVM / gVisor sandboxes, phishing-resistant MFA, managed devices, identity-aware proxy, HSM-signed approvals, separate-domain audit replica, honeytokens. | Listed as **required controls**, marked **[phase: L6/L11/L13]**. The v1 subset is decided in Layers 6, 11 and 13 (U5-1). |
 | D-5 | The answers name tools (Sigstore, in-toto, Firecracker, Kata, gVisor, OIDC, HSM/KMS). A2 used roles; A3 kept tool names. | **Roles, with tools as examples.** Tool choice in Layer 6. |
-| D-6 | Q5.20 audit link 6 "Execution" is written by the executor, which is later phase. | **v1 link 6** records the human applier, the release or deploy ID, and the deployed commit or digest checked against the approved hash. Executor fields are later phase. |
+| D-6 | Q5.20 audit link 6 "Execution" is written by the executor, which is later phase. | **v1 link 6** records the human applier, the release or deploy ID, and the deployed commit or digest checked against the approved hash. Executor fields are later phase. **Amended by D-8.** |
 | D-7 | Q5.12: the group discussion called the database, sandbox and production environment "trusted". The final answer: sandbox untrusted, database split, production trusted to enforce only. | **Final answer used** (conversation log is the primary source). |
+| D-8 | Layer 11 (A11 D-1, D-2, D-16) brings platform execution into v1 and removes the human release path. | **Amended after L11:** the Production Execution Controller = Trusted Dispatcher, in v1 for `deploy_artifact` only, after human approval. SC-23, SC-26, SC-27, ST-11, ST-12 and audit link 6 apply to it in v1. Automatic rollback and other operations stay later phase. Heavy controls (D-4, U5-1) still decided in L13 (A11 D-4). Amends D-1 and D-6. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 
@@ -435,7 +432,7 @@ What remains after the controls, as stated in the answers.
 
 | Conflict | With | Decision |
 |---|---|---|
-| Production Execution Controller and auto-rollback | A1 §1.5, A4 D-1 / FR-016 | D-1: later phase |
+| Production Execution Controller and auto-rollback | A1 §1.5, A4 D-1 / FR-016 | D-1: later phase; controller amended by D-8 (v1, `deploy_artifact` only); auto-rollback still later phase |
 | Automatic credential rotation | A1 prohibition 3, A4 NFR-008 | D-2: policy-gated security automation, agent alerts only |
 | Credential model for evidence access | A2 §2.1, A4 FR-008 | D-3: on-behalf-of; A2 and A4 updated |
 | Heavy controls vs v1 scope and budget | A2 §2.3–2.4 | D-4: required, phase set later (U5-1) |

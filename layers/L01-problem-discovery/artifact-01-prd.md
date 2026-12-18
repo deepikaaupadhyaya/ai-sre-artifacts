@@ -7,6 +7,8 @@
 **Team:** Deepika, Shivam, Sarfarj, Joel, Nafeel
 **Status:** Draft v1 · **Reviewed by:** — · **Date:** 2026-12-17
 
+> **Amended after L11 (2026-12-18, A11 D-1, D-2, D-16).** In v1 the platform now deploys an approved build itself, but only after a named human approves the exact change. Deploying an approved build is the only action it performs. Nothing is deployed without approval, and there is no automatic rollback. See D-7.
+
 > **Layer rule:** describe people, behaviour and outcomes only. No technology, framework, database, model or vendor is named here. The conversation log names specific tools (service catalogs, paging tools, dashboards, trackers); this artifact replaces them with the *role* each one plays. Picking the actual tools happens in Layers 2 and 6.
 
 ## Section tracker
@@ -119,7 +121,7 @@ flowchart LR
 
 | User | What they need | Role in the product |
 |---|---|---|
-| **On-call engineer** (primary) | Fast, evidence-backed understanding of an incident at any hour | Receives the investigation, validates diagnosis, applies or approves changes |
+| **On-call engineer** (primary) | Fast, evidence-backed understanding of an incident at any hour | Receives the investigation, validates diagnosis, approves changes (the platform deploys the approved build, D-7) |
 | **Service-owning team** | To be routed only the incidents that are theirs, with context | Owns the affected service. Accountable for approved actions on it |
 | **Approver** (named, authorized engineer for the target service) | Evidence, expected effect, risk and rollback for each proposed change | Authorizes production-impacting actions (Q1.11) |
 | **Incident commander / coordinating team** | One shared timeline and ownership picture across teams | Coordinates responders when the failure crosses team boundaries |
@@ -151,7 +153,7 @@ Journey for the **reference scenario**: a Python web application, a deploy that 
 | 4 | Correlate and test | Builds a per-instance timeline, groups the errors, reads the change diff, ranks hypotheses with alternatives | Supplies knowledge the telemetry lacks. **Validates the root cause (Gate 1)** |
 | 5 | Mobilize | Opens the coordination channel, drafts updates, warns about colliding changes | Assigns roles. Handles external communication |
 | 6 | Decide | Lays out options, success criteria and a drafted revert. Tests the change in a disposable environment. | **Approves the exact change (Gate 2)** |
-| 7 | Execute | Watches the narrow first rollout. Compares logs. | Applies the revert. Approves widening it. |
+| 7 | Execute | Deploys exactly the approved build (D-7). Watches the narrow first rollout. Compares logs. | Approves widening it. |
 | 8 | Verify | Measures recovery independently. Runs a soak period. Checks for side effects. | **Confirms the verdict when results are ambiguous (Gate 4)** |
 | 9 | Close | Recommends closure, drafts the review, keeps monitoring | **Closes the incident (Gate 5)**. Owns the follow-ups. |
 
@@ -293,7 +295,7 @@ Retrieving logs and grouping exceptions → automate. Probable root cause → AI
   - Incidents involving the AI get a blameless review.
   - Declining or overriding the AI carries no penalty.
 
-**How autonomy grows (Q1.15).** Shadow mode → read-only assistant → proposals with prepared fixes that a human applies → approved execution of low-risk actions → narrow autonomy for pre-approved, reversible action classes → review, then widen or pull back. Each stage needs explicit evidence-based criteria to move on.
+**How autonomy grows (Q1.15).** Shadow mode → read-only assistant → proposals with prepared fixes that a human applies → approved execution of low-risk actions → narrow autonomy for pre-approved, reversible action classes → review, then widen or pull back. Each stage needs explicit evidence-based criteria to move on. **v1 starts at "approved execution"** for one action only: deploying an approved build (D-7).
 
 ## 1.6 Success definition
 
@@ -338,7 +340,7 @@ Retrieving logs and grouping exceptions → automate. Probable root cause → AI
 - **Investigate:** they see one consolidated evidence timeline instead of an engineer clicking through tools.
 - **Diagnose:** they see a diagnosis backed by evidence, with alternatives and what is still unverified.
 - **Remediate:** they see a specific config revert with its risk, tested in a disposable environment.
-- **Approve:** a named engineer approves the change and it is applied through the controlled release process.
+- **Approve:** a named engineer approves the change, and the platform deploys exactly the approved build (D-7).
 - **Verify:** they see before/after error rate and latency, the original error no longer occurring, and the user path working.
 - **Close:** they see the full auditable record.
 
@@ -356,14 +358,15 @@ The success bar is **measurable recovery evidence**, not an impressive AI conver
 - an investigation report with ownership routing,
 - **automatic patch generation** in an isolated sandbox, from a human-accepted diagnosis (D-6),
 - **automatic patch testing** in the sandbox (D-6),
-- **human review of the patch** as a change request. A human still applies the change (D-6).
+- **human review of the patch** as a change request (D-6).
+- **deployment of the approved build by the platform**, only after a named human approves it (D-7).
 
 **Not in the first version** (deferred, not dismissed):
 
 | Capability | Why it is deferred |
 |---|---|
 | Autonomous production remediation | High risk. Needs proven safeguards and earned trust. |
-| Automatic deployments | Needs deployment controls. In the MVP a human applies the reviewed patch (D-6) |
+| Automatic deployments without human approval, and automatic rollback | Needs proven safeguards. In the MVP the platform deploys only after a named human approves (D-7) |
 | Multi-agent architecture | Adds complexity before value is proven |
 | Advanced dependency graph | Valuable at scale, not needed for the first working flow |
 | Predictive incident prevention | Needs historical data and mature models |
@@ -379,16 +382,17 @@ The success bar is **measurable recovery evidence**, not an impressive AI conver
 
 ## Decisions recorded while building this artifact
 
-All six confirmed by the team (Deepika, 2026-12-17). D-6 was added while reviewing Artifact 4.
+All six confirmed by the team (Deepika, 2026-12-17). D-6 was added while reviewing Artifact 4. D-7 was added after Layer 11 (Deepika, 2026-12-18).
 
 | ID | Conflict found in the sources | Decision |
 |---|---|---|
 | D-1 | Conversation-log answers name specific vendors and tools. The Layer 1 rule forbids that. | The artifact describes roles ("on-call schedule", "service ownership registry"). Tool choice moves to L2/L6. |
 | D-2 | The Q1.17 demo uses a *database connection-pool exhaustion* example. The reference scenario is a *config change → HTTP 500*. Every artifact must stay consistent with the scenario. | The demo uses the reference scenario (config revert). Connection-pool exhaustion is kept as a candidate for Layer 3 Incident B or an extra eval case. |
 | D-3 | Q1.22 says a human confirms closure "for major incidents". Q1.19 forbids the AI closing incidents on its own authority. | A human confirms **every** closure. The AI may only recommend closure. |
-| D-4 | Q1.16 defers automatic fixes and deployments, but Q1.17 shows a fix deployed end to end. | The MVP is investigation-first (**updated by D-6**: patch generation, testing and review are now in the MVP). The demo shows the full lifecycle with a **human applying** the approved change (matching the Q1.20 who-does-what table). |
+| D-4 | Q1.16 defers automatic fixes and deployments, but Q1.17 shows a fix deployed end to end. | The MVP is investigation-first (**updated by D-6**: patch generation, testing and review are now in the MVP). The demo shows the full lifecycle with a **human applying** the approved change (matching the Q1.20 who-does-what table). **Amended by D-7.** |
 | D-5 | The Q1.11 log answer is one line ("Human approval is needed"). | Expanded using Q1.15 and Q1.22: a named, authorized approver for the target service, plus a second reviewer for high-risk actions. |
-| D-6 | The MVP (Q1.16) left out automatic code fixes. The team now wants patch generation, testing and review in the MVP (decided 2026-12-17, while reviewing A4). | **MVP includes:** automatic patch generation in the sandbox, automatic patch testing, and human review of the patch. **Still deferred:** automatic deployment. A human applies the reviewed change. |
+| D-6 | The MVP (Q1.16) left out automatic code fixes. The team now wants patch generation, testing and review in the MVP (decided 2026-12-17, while reviewing A4). | **MVP includes:** automatic patch generation in the sandbox, automatic patch testing, and human review of the patch. **Still deferred:** automatic deployment. A human applies the reviewed change. **Amended by D-7.** |
+| D-7 | Layer 11 (A11 D-1, D-2, D-16) brings platform execution into v1. | **Amended after L11:** the platform deploys an approved build in v1, only after a named human approves the exact change. This is the only v1 action. Humans no longer apply changes through a separate release process. Still not allowed: deploying without approval, automatic rollback, any other kind of production change. Amends D-4 and D-6. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 

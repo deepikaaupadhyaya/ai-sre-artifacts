@@ -17,7 +17,8 @@ flowchart TB
             T["Apply repair + run tests"]
         end
         PR["Validation report + patch<br/>as change request"]
-        HUM{{"Human review"}}
+        HUM{{"Human review + approval"}}
+        DSP["Trusted Dispatcher · v1 (D-12)<br/>deploy_artifact only, after approval"]
         PROD["Production"]
     end
     IFACE --> API
@@ -25,6 +26,7 @@ flowchart TB
     WK -->|"read only"| SRC
     POL --> T --> PR --> HUM
     GW --> LLM["Model providers<br/>Claude · ChatGPT · open-source via Tinker"]
+    HUM -->|"approved"| DSP -->|"deploy_artifact"| PROD
     WK -. "NO write access" .-x PROD
     T -. "network blocked" .-x PROD
 

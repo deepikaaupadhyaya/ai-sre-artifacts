@@ -1,5 +1,5 @@
 flowchart TD
-    U["Outcome uncertain<br/>(v1: release result unclear · later: executor timeout / crash)"] --> F["Step 0 Freeze: record OUTCOME_UNKNOWN via guarded transition<br/>hold target lock · fence executor (later phase)"]
+    U["Outcome uncertain<br/>(dispatcher timeout / crash / lost response)"] --> F["Step 0 Freeze: record OUTCOME_UNKNOWN via guarded transition<br/>hold target lock · fence executor"]
     F --> LV{"Step 1 Liveness:<br/>remote still running?"}
     LV -->|alive / unknown| WAIT["wait · cancel · fence<br/>no follow-up write"] --> LV
     LV -->|stopped| W2["Step 2 wait out propagation window"]
@@ -9,7 +9,7 @@ flowchart TD
     C --> A1["APPLIED → verify recovery"]
     C --> A2["NOT_APPLIED → re-dispatch same key, fresh authorization"]
     C --> A3["REJECTED → revise + re-authorize"]
-    C --> A4["PARTIAL → resume / roll back / human"]
+    C --> A4["PARTIAL → resume / human<br/>rollback = new approved action"]
     C --> A5["DIVERGED → human with evidence packet"]
     C --> A6["UNKNOWN → bounded read-only retries → ESCALATED<br/>never converted to FAILED"]
     A1 & A2 & A3 & A4 & A5 & A6 --> R["Step 6 record reconciliation + transition + event + outbox in one transaction"]

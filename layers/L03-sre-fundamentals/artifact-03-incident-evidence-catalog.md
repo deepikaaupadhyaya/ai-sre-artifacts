@@ -627,7 +627,7 @@ Only values that the final answers themselves mark as illustrative. All four con
 |---|---|---|---|---|
 | A3-1 | Example SLOs (99.9% availability, 99.5% success, 95% < 300 ms, 99.9% order success) | Deepika | The organization's incident policy | 3.1 |
 | A3-2 | Incident A's normal pool utilization ≈ 40% and recovery target p99 < 800 ms | Deepika | Baseline metrics for order-service | 3.4, 3.10 |
-| A3-3 | Watch window of 15 min after mitigation (minimum; length by priority is open, see A4 U4-4), no-ack window of 5 min | Deepika | Incident policy | 3.2, 3.10 |
+| A3-3 | Watch window of 15 min after mitigation (minimum; length by priority set by A11 D-11: 15-min floor + Q11.86 failure-type windows, closing A4 U4-4), no-ack window of 5 min | Deepika | Incident policy | 3.2, 3.10 |
 | A3-4 | All timestamps, versions, commits and counts in the incident examples are illustrative fixtures | Deepika | Synthetic fixtures (A2 §2.2) | 3.1–3.10 |
 
 ## Conflicts with earlier artifacts

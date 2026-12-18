@@ -6,6 +6,8 @@
 **Sources:** `inputs/conversation_log.docx` (final answers, Q2.1–Q2.23), `inputs/group_discussion_layer2.docx` (raw team thinking)
 **Status:** Draft v1 · **Reviewed by:** — · **Date:** 2026-12-17
 
+> **Amended after L11 (2026-12-18, A11 D-1, D-2, D-16).** The non-goal "production write access for the platform" is lifted for one action: a separate Trusted Dispatcher deploys an approved build (`deploy_artifact`) in v1, only after human approval. The worker, the model and the sandbox still have no production write access. See D-12.
+
 > **Layer rule (worksheet):** constraints come before technology. Set the boundaries, budgets and assumptions before choosing any tool. Where the log names a product, this artifact keeps only the products the worksheet's own questions name (PostgreSQL in Q2.21, Kubernetes in Q2.9) and records them as **provisional**. Every other product name is replaced by the role it plays, and final selection happens in Layer 6 (Q6.23–Q6.33, the candidate-stack ADRs).
 
 ## Section tracker
@@ -46,7 +48,8 @@ flowchart TB
             T["Apply repair + run tests"]
         end
         PR["Validation report + patch<br/>as change request"]
-        HUM{{"Human review"}}
+        HUM{{"Human review + approval"}}
+        DSP["Trusted Dispatcher · v1 (D-12)<br/>deploy_artifact only, after approval"]
         PROD["Production"]
     end
     IFACE --> API
@@ -54,6 +57,7 @@ flowchart TB
     WK -->|"read only"| SRC
     POL --> T --> PR --> HUM
     GW --> LLM["Model providers<br/>Claude · ChatGPT · open-source via Tinker"]
+    HUM -->|"approved"| DSP -->|"deploy_artifact"| PROD
     WK -. "NO write access" .-x PROD
     T -. "network blocked" .-x PROD
 
@@ -270,7 +274,7 @@ These match A1's hard prohibitions.
   5. **Lifetime:** automatically destroyed after a time limit or when validation finishes.
 - The **execution policy check runs independently of the model**. If the model proposes an unsafe command, the infrastructure rejects it.
 - A sandbox run produces a **reviewable output**: a validation report, the patch, and logs, sent as a change request for an engineer to review.
-- The report says "passed sandbox validation", **not** "verified in production". This matches A1: a human applies the change and recovery is verified independently.
+- The report says "passed sandbox validation", **not** "verified in production". This matches A1: a human approves the change, the Trusted Dispatcher deploys exactly the approved build (D-12), and recovery is verified independently.
 - Group view: test in isolation, and move to production only if it succeeds.
 
 **Data boundary (Q2.7):** see 2.2. Real incident data never leaves the controlled environment.
@@ -464,10 +468,10 @@ Not in v1. Each item has a trigger for when to revisit it.
 | Microservices | A module has a measured independent scaling, deployment or security need |
 | Training a custom model | Evaluation shows existing models can't meet a critical requirement |
 | Owning GPU infrastructure | Cost, control or latency case is proven at equal quality |
-| Production write access for the platform | A1 trust ladder reaches "approved execution" |
+| Production write access for the platform, beyond `deploy_artifact` | A1 trust ladder widens "approved execution". **Amended (D-12):** approved `deploy_artifact` through the Trusted Dispatcher is in v1 |
 | Effectiveness claims from synthetic data | Never |
 
-Carried over from A1: no autonomous production remediation, no automatic deploys, and nothing on the hard-prohibition list.
+Carried over from A1: no autonomous production remediation, no deploys without human approval, no automatic rollback (A1 D-7), and nothing on the hard-prohibition list.
 
 ## 2.7 Unresolved dependencies
 
@@ -589,6 +593,7 @@ All nine reviewed by the team (Deepika, 2026-12-17). D-1 and D-3 are left open.
 | D-9 | Q2.19's final answer adds a fallback provider. Sending incident data to a second provider may break the data policy. | A fallback is allowed only if it is pre-tested **and** passes the data-policy check (PA-2). Revisited in L10 (Q10.39). |
 | D-10 | A5 (Q5.6, Q5.13, Q5.24) requires on-behalf-of credentials; §2.1 said read-only least-privilege credentials per source. | §2.1 updated: delegated per-requester (on-behalf-of), read-only, short-lived, scoped credentials (A5 D-3). |
 | D-11 | D-1 left the implementation language open. A6 (Layer 6) builds on Python throughout (FastAPI, Temporal Python SDK, uv). | **Python** chosen; closes D-1 (A6 D-6, ADR-025). |
+| D-12 | Layer 11 (A11 D-1, D-2, D-16) brings platform execution into v1. | **Amended after L11:** the §2.6 non-goal "production write access for the platform" is narrowed. A separate Trusted Dispatcher may deploy an approved build (`deploy_artifact`) after human approval. Worker, model and sandbox keep no production write access (§2.3 execution boundary unchanged). (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 

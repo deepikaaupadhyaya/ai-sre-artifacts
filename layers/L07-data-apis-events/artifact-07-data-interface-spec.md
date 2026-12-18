@@ -6,6 +6,8 @@
 **Sources:** `inputs/conversation_log.docx` (Q7.1–Q7.17), `inputs/conversation_log_1.docx` (Q7.18–Q7.27), `inputs/conversation_log_2.docx` (Q7.28–Q7.41), `inputs/conversation_log_3.docx` (Q7.42–Q7.53), `inputs/conversation_log_4.docx` (Q7.54–Q7.64). The group discussion is used only for the conversation log.
 **Status:** Draft v1 · **Reviewed by:** — · **Date:** 2026-12-18
 
+> **Amended after L11 (2026-12-18, A11 D-1, D-6, D-16).** Execution records (ActionExecution, ExecutionAttempt, responses, reconciliations) are now **v1**: the Trusted Dispatcher records `deploy_artifact` there. The v1 `ReleaseRecord` is removed with the human release path. Recovery verdicts are now VERIFIED / FAILED / INCONCLUSIVE. See D-19 and D-20.
+
 > **Layer focus (worksheet):** every object the platform and the agent produce must have a defined structure, an owner and an identity. If it cannot be stored, referenced and replayed, it is not yet designed.
 
 **Conventions used throughout:**
@@ -15,7 +17,7 @@
 - **Hashes:** SHA-256.
 - **Examples:** IDs such as `INC-001` are illustrative fixture values.
 - **Tenancy:** every scoped table carries `organization_id`. v1 has a single organization, so the value is fixed (D-9, A2-1).
-- **[later phase]:** platform-executed production writes (A4 D-1, A5 D-1, A6 D-2). In v1 a human applies the change, recorded as a `release_record` (A5 D-6, D-10).
+- **Execution (D-19):** platform-executed production writes are v1 for `deploy_artifact` only, through the Trusted Dispatcher, recorded in the execution tables. **[later phase]:** any other operation and automatic rollback.
 
 ## Section tracker
 
@@ -66,10 +68,9 @@ erDiagram
     ACTION_REVISION }o--o{ PATCH_REVISION : "uses"
     ACTION_REVISION ||--o{ APPROVAL_REQUEST : "submitted for"
     APPROVAL_REQUEST ||--o{ APPROVAL_DECISION : "decided by"
-    APPROVAL_DECISION ||--o| RELEASE_RECORD : "v1: human applies"
-    APPROVAL_DECISION ||--o{ ACTION_EXECUTION : "later phase"
-    ACTION_EXECUTION ||--o{ EXECUTION_ATTEMPT : "later phase"
-    RELEASE_RECORD ||--o{ VERIFICATION_RUN : "verified by"
+    APPROVAL_DECISION ||--o{ ACTION_EXECUTION : "authorizes (v1, D-19)"
+    ACTION_EXECUTION ||--o{ EXECUTION_ATTEMPT : "attempts"
+    ACTION_EXECUTION ||--o{ VERIFICATION_RUN : "verified by"
     VERIFICATION_RUN ||--o{ VERIFICATION_OBSERVATION : "measures"
 ```
 
@@ -121,10 +122,9 @@ erDiagram
 | ActionPolicyDecision | Q7.7 | `policy_decision_id` | Immutable | decision, required_approver_role, conditions; bound to action_digest |
 | **Patch** / **PatchRevision** | Q7.8 | `patch_id`, `patch_revision_id`, `diff_digest` | Revisions immutable | Unified diff against a pinned `base_commit_sha`, stored as an artifact. A patch is not an action: PR, deploy and apply are separate actions |
 | **ApprovalRequest / ApprovalDecision / Consumption / Revocation** | Q7.10, Q7.23 | `request_id`, `approval_id` | Decision immutable; revocation, invalidation, consumption appended | Bound to action_revision + digest; preserves what the approver saw (presentation), identity and authority, policy context, separation of duties, validity, emergency path. "Still valid?" is a view, never a column |
-| **ReleaseRecord** (v1) | D-10 | `release_record_id` | Immutable | Human applier, release/deploy ID, deployed commit or artifact digest checked against the approved hash, times, result (A5 D-6) |
-| ActionExecution / ExecutionAttempt **[later phase]** | Q7.11 | `execution_id`, `attempt_id`, attempt_no | Insert-only | One idempotency key per execution, shared by its attempts. Outcomes not_sent / rejected / applied / failed_definitive / **unknown** / cancelled. Unknown is never mapped to failed. Fencing token or lease per attempt |
-| ExecutionResponse / Interpretation / Verified effect **[later phase]** | Q7.12 | — | Raw immutable; new interpretation supersedes | A provider "200/202" is a claim, not success |
-| **VerificationRun / VerificationObservation / VerificationPolicy** | Q7.13 | `verification_id`, `observation_id` | Immutable once complete | Outcomes **RECOVERED, PARTIALLY_RECOVERED, NOT_RECOVERED, REGRESSION_DETECTED, INCONCLUSIVE** (D-15). Derived from policy and observations, never chosen by the model. Per-observation PASS / FAIL / UNKNOWN / NOT_APPLICABLE |
+| ActionExecution / ExecutionAttempt (v1, D-19) | Q7.11 | `execution_id`, `attempt_id`, attempt_no | Insert-only | One idempotency key per execution, shared by its attempts. Outcomes not_sent / rejected / applied / failed_definitive / **unknown** / cancelled. Unknown is never mapped to failed. Fencing token or lease per attempt |
+| ExecutionResponse / Interpretation / Verified effect (v1, D-19) | Q7.12 | — | Raw immutable; new interpretation supersedes | A provider "200/202" is a claim, not success |
+| **VerificationRun / VerificationObservation / VerificationPolicy** | Q7.13 | `verification_id`, `observation_id` | Immutable once complete | Outcomes **VERIFIED, FAILED, INCONCLUSIVE** (D-20; partial recovery and regression = FAILED). Derived from policy and observations, never chosen by the model. Per-observation PASS / FAIL / UNKNOWN / NOT_APPLICABLE |
 | **ModelCall / ModelAttempt / ModelUsage / ModelOutputValidation** | Q7.14 | `model_call_id`, `model_attempt_id` | Immutable | One logical call, many attempts (retries, fallbacks). Records inputs by artifact version and span, configuration, output, usage, cost, validation |
 | **BudgetPolicy / Account / Reservation / Allocation / UsageLedgerEntry / PricingSnapshot** | Q7.15 | `reservation_id` | Ledger insert-only; reservation status versioned | Reserve atomically **before** dispatch: B_available = B_limit − B_charged − B_reserved ≥ C_max_estimate, across every applicable account (incident, organization, provider) |
 | **DomainEvent** | Q7.16 | `event_id` | Insert-only | §7.5 |
@@ -161,8 +161,7 @@ A record gets its own table when it has its own identity or lifecycle, a 1:n or 
 | Actions | actions, action_revisions, action_justifications, action_policy_decisions | Revisions immutable |
 | Patches | patches, patch_revisions, patch_revision_evidence, patch_reviews | Revisions and reviews immutable |
 | Approval | approval_requests, approval_presentations, approval_decisions, approval_revocations, approval_invalidations, approval_consumptions, approval_state (projection) | Immutable except projection |
-| Change record (v1) | release_records | Immutable |
-| Execution **[later phase]** | action_executions, execution_attempts, attempt_authorization_checks, target_state_probes, execution_responses, response_interpretations, outcome_reconciliations | Immutable |
+| Execution (v1, D-19) | action_executions, execution_attempts, attempt_authorization_checks, target_state_probes, execution_responses, response_interpretations, outcome_reconciliations | Immutable |
 | Verification | verification_policies, verification_runs, verification_observations | Immutable once complete |
 | Model | model_calls, model_attempts, model_usage, model_output_validations | Immutable |
 | Budget | budget_policies, budget_accounts, budget_reservations, budget_allocations, usage_ledger_entries, pricing_snapshots | Ledger immutable; reservation status versioned |
@@ -295,7 +294,7 @@ There are four classes of data:
 
 What falls in the immutable set:
 - **Approval:** request, presentation, decision, policy context, quorum, invalidation, revocation, consumption, emergency authorization and its review, action policy decision.
-- **Execution history:** release record, plus the later-phase execution, attempt, probe, response, interpretation and reconciliation records.
+- **Execution history:** execution, attempt, probe, response, interpretation and reconciliation records (v1, D-19).
 - **Verification:** plan, run and observations.
 - **What decisions reference:** action and patch revisions, artifact versions and blobs, evidence, the diagnosis relied on, model calls, the budget ledger, domain events, the outbox and audit.
 
@@ -627,7 +626,7 @@ class PatchReviewRequest(Strict):
     suggested_direction: Literal["revise", "abandon", "alternative_exists", "needs_more_evidence"] | None = None
     disposition: Literal["block_this_revision", "block_patch_approach"] | None = None
 
-# ---- Q7.11 execution attempt [later phase] ----
+# ---- Q7.11 execution attempt (v1, D-19) ----
 class ExecutionAttempt(Strict):
     attempt_id: UUID
     execution_id: UUID
@@ -642,20 +641,6 @@ class ExecutionAttempt(Strict):
     fencing_token: int
     started_at: AwareDatetime
     ended_at: AwareDatetime | None
-
-# ---- v1 release record (A5 D-6, D-10) ----
-class ReleaseRecord(Strict):
-    release_record_id: UUID
-    approval_id: UUID
-    action_revision_id: UUID
-    applied_by: str
-    release_id: str
-    deployed_digest: Sha256
-    approved_digest: Sha256
-    digest_match: bool
-    started_at: AwareDatetime
-    finished_at: AwareDatetime | None
-    result: Literal["applied", "failed", "rolled_back", "unknown"]
 
 # ---- Q7.13 verification ----
 class VerificationObservation(Strict):
@@ -675,8 +660,7 @@ class VerificationObservation(Strict):
 class VerificationRun(Strict):
     verification_id: UUID
     incident_id: UUID
-    release_record_id: UUID | None                 # v1
-    execution_id: UUID | None                      # later phase
+    execution_id: UUID | None                      # v1 (D-19); None for baseline runs
     action_revision_id: UUID
     verification_type: Literal["post_remediation", "baseline", "regression", "follow_up"]
     verification_policy_id: str
@@ -685,7 +669,7 @@ class VerificationRun(Strict):
     observation_window: tuple[AwareDatetime, AwareDatetime]
     observations: list[VerificationObservation]
     coverage_status: Literal["complete", "partial", "insufficient"]
-    outcome: Literal["RECOVERED", "PARTIALLY_RECOVERED", "NOT_RECOVERED", "REGRESSION_DETECTED", "INCONCLUSIVE"]
+    outcome: Literal["VERIFIED", "FAILED", "INCONCLUSIVE"]   # D-20 (A11 D-6)
     reason_code: str
     verifier_identity: str
     verifier_version: str
@@ -708,7 +692,8 @@ class ModelAttempt(Strict):
     latency_ms: int
     cost_amount: Decimal | None
     reservation_id: UUID
-    validation_outcome: Literal["valid", "schema_invalid", "semantic_invalid", "security_blocked"]
+    validation_outcome: Literal["valid", "schema_invalid", "semantic_invalid", "security_blocked", "truncated"]   # "truncated" added by A10 D-3
+    usage_status: Literal["PENDING", "CONFIRMED", "UNCERTAIN", "ESTIMATED", "RECONCILED", "NO_CHARGE"]           # added by A10 D-9
 
 class BudgetReservation(Strict):
     reservation_id: UUID
@@ -925,9 +910,8 @@ Builds on A5 SC-1 to SC-4 and A6 §6.7. Authentication answers "who is calling";
 | patch | `patch.generated`, `patch.reviewed` | Repair Planning / review |
 | repair | `repair.verification.completed` | Trusted Repair Verifier |
 | approval | `approval.requested`, `approval.granted`, `approval.rejected`, `approval.revoked`, `approval.expired` | Approval Service |
-| release (v1) | `release.recorded` | Approval/Release recording |
-| execution **[later phase]** | `execution.started`, `execution.attempt_finished`, `execution.outcome_unknown`, `execution.succeeded` | Trusted Dispatcher |
-| verification | `recovery.verified`, `verification.regressed` | Recovery Verifier |
+| execution (v1, D-19) | `execution.started`, `execution.attempt_finished`, `execution.outcome_unknown`, `execution.succeeded` | Trusted Dispatcher |
+| verification | `recovery.verified`, `verification.regressed` (a regression is reported with verdict FAILED, D-20) | Recovery Verifier |
 | model / budget | `model.attempt.completed`, `budget.reservation.granted`, `budget.reservation.settled`, `budget.exhausted` | Model Gateway / Budget |
 | artifact | `artifact.reserved`, `artifact.sealed`, `artifact.version_created`, `artifact.attached`, `artifact.derived`, `artifact.quarantined`, `artifact.integrity_failed`, `artifact.hold_placed`, `artifact.expired`, `artifact.deleted` | Artifact Management (access events go to the protected audit stream) |
 
@@ -1267,7 +1251,7 @@ Q7.61 also partitions this table by `created_at`. PostgreSQL requires the partit
    - workflow starts use the deterministic workflow ID + request ID (Q7.63);
    - downstream services get a derived key (`key + ":" + step`);
    - notifications and providers get the provider's idempotency header or a unique `(event_id, channel)` claim row;
-   - executions **[later phase]** get one key per execution, shared by its attempts.
+   - executions (v1, D-19) get one key per execution, shared by its attempts.
 10. **Workflow identity (Q7.63, D-1):** `workflow_id = "investigation-{investigation_id}"`, persisted before the first dispatch, plus `request_id = event_id`.
 
 | Situation | Policy |
@@ -1356,14 +1340,17 @@ data: { …CloudEvents envelope, sanitized timeline projection… }
 | D-7 | Same key, different payload: 422 (Q7.28, Q7.60–Q7.62) vs 409 (Q7.38 catalog) vs 403 (group). | **422 `IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`**; 409 kept for "same key still in progress". |
 | D-8 | Idempotency key scope differs (Q7.20, Q7.28, Q7.60, Q7.61). | **Q7.61**: unique on (organization_id, principal_id, key); operation bound at first use. |
 | D-9 | Answers carry tenant/organization IDs; A2-1 is single-organization. | `organization_id` on scoped tables, **one fixed value in v1**. |
-| D-10 | Execution records belong to the later-phase dispatcher. | **Both modeled**: v1 `release_records` (A5 D-6 fields); execution/attempt/response tables specified and marked **[later phase]**. |
+| D-10 | Execution records belong to the later-phase dispatcher. | **Both modeled**: v1 `release_records` (A5 D-6 fields); execution/attempt/response tables specified and marked **[later phase]**. **Amended by D-19.** |
 | D-11 | Q7.28 has a main and an "alternative" submission contract. | **Merged**: main contract, plus the alternative's rule that an ambiguous or unresolvable target is rejected (422), never guessed. |
 | D-12 | Group discussion differs from final answers: Kafka for streaming (Q7.52), event timestamp for ordering (Q7.47), 403 for key conflict (Q7.62), table list without patches/executions (Q7.18). | **Final answers used** (conversation log is the primary source). |
 | D-13 | Q7.6 names `conclusion_state` without listing values. | Uses the A4 FR-012 / A6 outcomes: CONCLUSIVE, LEADING_BUT_UNCERTAIN, INCONCLUSIVE, INSUFFICIENT_EVIDENCE. |
 | D-14 | ID format: UUIDv7 preferred, UUIDv4 fallback (Q7.1); examples show prefixed IDs (`inc_01J…`). | UUIDv7 in storage; prefixes in examples are display only. Human reference = `incident_reference`. |
-| D-15 | Verification outcome names: A6 Q6.20 vs Q7.13. | **Q7.13 names**: RECOVERED, PARTIALLY_RECOVERED, NOT_RECOVERED, REGRESSION_DETECTED, INCONCLUSIVE. A6 updated (A6 D-12). |
+| D-15 | Verification outcome names: A6 Q6.20 vs Q7.13. | **Q7.13 names**: RECOVERED, PARTIALLY_RECOVERED, NOT_RECOVERED, REGRESSION_DETECTED, INCONCLUSIVE. A6 updated (A6 D-12). **Amended by D-20.** |
 | D-16 | A6 Q6.21: bytes never in relational rows; Q7.17: small artifacts in PostgreSQL BYTEA. | **Q7.17**: small immutable artifacts in BYTEA, large in object storage, behind one adapter; threshold set at build time. |
 | D-17 | Q7.61 partitions `idempotency_record` by `created_at` with a primary key that excludes `created_at`. PostgreSQL rejects that, and adding `created_at` to the key would break uniqueness. | Table **unpartitioned** in v1; expiry by a scheduled delete on `expires_at`. Revisit partitioning if volume requires it. |
+| D-18 | Layer 10 adds a truncated-output outcome (Q10.20) and per-attempt usage status for uncertain spend (Q10.35). | **Amended after L10 (A10 D-3, D-9):** `ModelAttempt.validation_outcome` gains `truncated`; new `usage_status` field. BudgetReservation status unchanged. |
+| D-19 | Layer 11 (A11 D-1, D-2, D-16) brings the Trusted Dispatcher into v1 and removes the human release path. | **Amended after L11:** execution tables (Q7.11, Q7.12) are **v1** for `deploy_artifact`. `ReleaseRecord` / `release_records` and the `release.recorded` event are removed. `VerificationRun.release_record_id` removed; `execution_id` links the run. Amends D-10. (Deepika, 2026-12-18) |
+| D-20 | Layer 11 (A11 D-6) uses the Q11.88 verdict names. | **Amended after L11:** `VerificationRun.outcome` = **VERIFIED, FAILED, INCONCLUSIVE**. Partial recovery and regression = FAILED. Event names unchanged. Amends D-15. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 
@@ -1377,8 +1364,8 @@ None added in this layer. Exact lifecycle state sets (investigation active state
 
 | Conflict | With | Decision |
 |---|---|---|
-| Dispatcher execution records | A4 D-1, A5 D-1/D-6, A6 D-2 | D-10: release_record in v1; execution tables later phase |
-| Verification outcome names | A6 §6.3 (Q6.20) | D-15: Q7.13 names; A6 updated |
+| Dispatcher execution records | A4 D-1, A5 D-1/D-6, A6 D-2 | D-10: release_record in v1; execution tables later phase. **Amended by D-19:** execution tables v1, release_record removed |
+| Verification outcome names | A6 §6.3 (Q6.20) | D-15: Q7.13 names; A6 updated. **Amended by D-20:** VERIFIED / FAILED / INCONCLUSIVE |
 | Small artifacts in PostgreSQL | A6 §6.3 (Q6.21), ADR-022 | D-16: Q7.17 |
 | Diagnosis outcomes | A4 FR-012, A6 Q6.15 | D-13: consistent |
 | Single organization | A2-1 | D-9: fixed organization_id |

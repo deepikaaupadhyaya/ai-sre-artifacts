@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    participant A as Model activity (analysis queue)
+    participant G as Model Gateway
+    participant B as Budget Manager (PostgreSQL ledger)
+    participant L as Admission (rate + concurrency)
+    participant P as Provider
+    participant R as Usage Reconciler
+    A->>G: ModelRequest (deadline_at, max_cost_usd)
+    G->>G: estimate worst case = counted input × in-price + max_output × out-price (versioned pricing)
+    G->>B: reserve atomically if available ≥ estimate (incident → shared accounts)
+    alt denied
+        B-->>G: denied
+        G-->>A: BUDGET_EXHAUSTED (non-retryable)
+    else granted
+        B-->>G: reservation_id
+        G->>L: acquire rate-limit permit + concurrency slot
+        G->>P: call (SDK max_retries = 0, timeout from A8)
+        alt usage reported
+            P-->>G: result + usage
+            G->>B: settle actual, release unused (usage CONFIRMED)
+        else failed before any tokens billed
+            G->>B: release full reservation (NO_CHARGE)
+        else timeout / disconnect / no usage
+            G->>B: hold reservation (usage UNCERTAIN / ESTIMATED)
+            R->>P: request ID / usage API / billing data
+            R->>B: adjustment entry (RECONCILED), never overwrite
+        end
+        G->>L: release slot, update limiter with actual usage
+    end

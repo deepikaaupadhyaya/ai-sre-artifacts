@@ -1,0 +1,13 @@
+flowchart LR
+    S["Sources<br/>wiki · repo docs · postmortems"] --> D1["1 Discover<br/>source_id, owner, modified, hash"]
+    D1 --> D2["2 Fetch<br/>immutable raw copy"]
+    D2 --> D3["3 Parse<br/>heading tree, steps, code, tables"]
+    D3 --> D4["4 Clean + redact<br/>before indexing"]
+    D4 --> D5["5 Chunk<br/>heading-aware (§10.10)"]
+    D5 --> D6["6 Enrich<br/>service, env, owner, version,<br/>last_reviewed, ACL"]
+    D6 --> D7["7 Index (BM25, SQLite FTS5)<br/>upsert by chunk ID"]
+    D7 --> D8{"8 Validate<br/>counts · smoke queries · eval"}
+    D8 -->|pass| REV["New immutable index revision<br/>manifest hash · 'live' alias moves"]
+    D8 -->|fail| KEEP["Fail the run; live alias unchanged"]
+    DEL["Delete / archive / ACL change<br/>(events + reconciliation sweep)"] --> TS["Tombstone + query-time filter<br/>then physical purge"]
+    TS -.-> D7

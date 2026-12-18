@@ -1,0 +1,38 @@
+flowchart TB
+    subgraph WF["Temporal InvestigationWorkflow (A8) — durable lifecycle"]
+        CTRL["Agent Coordinator (deterministic, in workflow code)<br/>state · budget · stop rules · accepts / rejects proposals"]
+    end
+    subgraph ACQ["2 · Information acquisition (deterministic, read-only)"]
+        EC["Evidence Collector"]
+        KR["Knowledge Retriever"]
+        RI["Repository Inspector"]
+        DI["Deployment Inspector"]
+    end
+    subgraph RSN["3 · Reasoning and generation (LLM-assisted, propose only)"]
+        IP["Investigation Planner"]
+        HG["Hypothesis Generator"]
+        DG["Diagnoser"]
+        PG["Patch Generator"]
+    end
+    subgraph EVL["4 · Independent evaluation"]
+        CR["Diagnosis Evaluator = Critic<br/>rules + separate model"]
+        PR["Patch Reviewer"]
+        SV["Sandbox Verifier"]
+        RV["Recovery Verifier"]
+    end
+    subgraph TRU["5 · Trusted control and execution (outside the agent)"]
+        PE["Policy Engine"]
+        AS["Approval Service + human"]
+        EX["Trusted Executor = Trusted Dispatcher<br/>v1: deploy_artifact only, after approval (D-17)"]
+        AU["Audit Service"]
+    end
+    MG["Model Gateway"]
+    TG["Tool Gateway<br/>allowlist · schema · scope · OBO creds · limits · redaction"]
+    CTRL -->|"activity"| IP & HG & DG & PG
+    CTRL -->|"activity"| CR & PR & SV & RV
+    IP & HG & DG & PG & CR --> MG
+    CTRL -->|"validated tool request"| TG
+    TG --> EC & KR & RI & DI
+    PG -.->|"proposal only"| PE
+    PE --> AS --> EX
+    CTRL --> AU

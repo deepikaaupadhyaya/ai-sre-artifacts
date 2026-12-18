@@ -1,0 +1,18 @@
+flowchart TD
+    DG["Diagnosis version N<br/>(immutable)"] --> L1["Layer 1: deterministic claim audit<br/>existence · incident · hash · span · typing · timing-only"]
+    L1 -->|fabricated / out-of-scope ref| RJ
+    L1 --> L2["Layer 2: Critic model<br/>different prompt, structured inputs only,<br/>objections must cite evidence"]
+    L2 --> VAL{"Review valid?<br/>schema + semantic checks"}
+    VAL -->|"invalid → retry per A4 NFR-014"| L2
+    VAL -->|"still invalid"| ESC
+    VAL -->|valid| DISP{"Disposition<br/>(app re-derives acceptance gate)"}
+    DISP -->|ACCEPT| ACC["Proceed to human confirmation<br/>non-blocking gaps listed"]
+    DISP -->|"REVISE / REQUEST_EVIDENCE"| BND{"Rounds used < 2 and<br/>progress in last 2 rounds?"}
+    BND -->|yes| REV["Coordinator validates evidence request →<br/>Collector runs it → Diagnoser makes version N+1"]
+    REV --> DG
+    BND -->|no| ESC["ESCALATE"]
+    DISP -->|ESCALATE| ESC
+    DISP -->|REJECT| RJ["Diagnosis INVALIDATED<br/>dependent approvals invalidated"]
+    RJ --> REP["Update hypotheses → re-plan<br/>(counts against revision budget)"]
+    DISP -->|INCONCLUSIVE| INC["Diagnosis INCONCLUSIVE"]
+    ACC --> L3["Layer 3: human review (A8 Q8.27 guard F)"]

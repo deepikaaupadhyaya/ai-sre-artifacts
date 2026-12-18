@@ -1,0 +1,12 @@
+flowchart TD
+    Q["Coordinator states what this step needs<br/>(e.g. discriminate HYP-1 vs HYP-2)"] --> T["Telemetry path<br/>typed collector tools → evidence records<br/>→ summaries + handles"]
+    Q --> K["Knowledge path<br/>retrieval on pinned index revision<br/>structured query (service, error codes) + ACL filter"]
+    T --> SEL
+    K --> SEL
+    SEL["Select + rank within each source<br/>E0 mandatory · E1 active hypotheses · E2 corroborating ·<br/>E3 background · E4 excluded"] --> BUD{"Fits the per-call allocation<br/>granted by the Budget Manager?"}
+    BUD -->|no| CMP["Compress in tiers<br/>1 lossless · 2 deterministic · 3 summariser skill (last resort)<br/>protected set never compressed"]
+    CMP --> BUD
+    BUD -->|"protected set alone too big"| SPLIT["Split or defer the step<br/>(never silent truncation)"]
+    BUD -->|yes| BLK["Typed blocks with trust labels<br/>live evidence · documentation · conflicts kept separate"]
+    BLK --> MAN["Input manifest: included, excluded + reasons,<br/>token counts, builder / policy versions, context hash"]
+    MAN --> REQ["ModelRequest → Model Gateway"]

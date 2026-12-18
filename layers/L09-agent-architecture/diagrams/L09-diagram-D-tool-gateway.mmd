@@ -1,0 +1,14 @@
+flowchart LR
+    M["Model output:<br/>tool name + args"] --> R{"1 Name in run's<br/>pinned allowlist?"}
+    R -->|no| E1["tool_not_permitted"]
+    R -->|yes| SC{"2 Schema<br/>additionalProperties: false"}
+    SC -->|no| E2["typed validation error<br/>(all violations at once)"]
+    SC --> SE{"3 Semantic: window order,<br/>max window, catalog ID in scope,<br/>filter allowlist"}
+    SE -->|no| E3["window_too_large /<br/>deployment_out_of_scope"]
+    SE --> AZ{"4 Authorize: run token ∩ OBO rights ∩<br/>scope · cancel marker · budget ·<br/>rate limit · loop fingerprint"}
+    AZ -->|no| E4["denied / reused result /<br/>loop limit"]
+    AZ --> X["5 Adapter executes<br/>OBO short-lived creds, mandatory scope filters,<br/>timeout per A4 T-1 / A8"]
+    X --> B["6 Bound + redact<br/>500 rows · 256 KiB · 8k tokens · truncated flag"]
+    B --> EV["7 Store immutable evidence<br/>hash · provenance · trust=untrusted"]
+    EV --> OUT["Return to model:<br/>evidence ref + bounded summary"]
+    E1 & E2 & E3 & E4 --> LOG["Blocked / rejected call recorded"]

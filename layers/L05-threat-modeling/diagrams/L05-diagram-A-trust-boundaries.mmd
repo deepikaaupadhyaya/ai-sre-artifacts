@@ -18,8 +18,7 @@ flowchart TB
 
     subgraph PROD["PRODUCTION · read-only to the agent (Q5.17)"]
         RO["Logs · metrics · traces · deploys · code"]
-        REL["v1: human applies via release process<br/>commit hash must match approval"]
-        PEC["Production Execution Controller<br/>later phase (D-1)"]
+        PEC["Production Execution Controller = Trusted Dispatcher<br/>v1: deploy_artifact only, after approval (D-8)"]
     end
 
     IDP --> API
@@ -32,14 +31,12 @@ flowchart TB
     OUT -->|patch proposal| SBX
     SBX -->|results = untrusted evidence| VER
     VER --> APP
-    APP --> REL
-    APP -.-> PEC
+    APP --> PEC
     API -.-> AUD
     GW -.-> AUD
     APP -.-> AUD
-    REL -.-> AUD
+    PEC -.-> AUD
 
     classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
     classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
     class SRC,MOD,SBX untrusted
-    class PEC later

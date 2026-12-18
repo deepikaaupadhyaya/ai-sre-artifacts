@@ -1,0 +1,20 @@
+flowchart TD
+    S(["Investigation started<br/>scope + budget pinned"]) --> O["OBSERVE<br/>collect evidence via Tool Gateway"]
+    O --> A["ANALYZE<br/>update hypotheses + evidence links"]
+    A --> D["DECIDE<br/>model proposes one decision (closed enum)"]
+    D --> V{"Coordinator checks<br/>enum · schema · scope · budget ·<br/>cancel marker · loop fingerprint · policy"}
+    V -->|rejected| A
+    V -->|"COLLECT_EVIDENCE /<br/>INVESTIGATE_HYPOTHESIS"| O
+    V -->|PROPOSE_DIAGNOSIS| DX["Diagnoser → grounding validator"]
+    DX --> RQ["REQUEST_REVIEW → Critic (diagram C)"]
+    V -->|REQUEST_REVIEW| RQ
+    V -->|"REQUEST_HUMAN_INPUT / ESCALATE"| H["Human hand-off<br/>(incident ESCALATED)"]
+    V -->|STOP| T
+    RQ --> E{"EVALUATE<br/>stop conditions (§9.10)"}
+    E -->|continue| O
+    E -->|"sufficient: valid ACCEPT + acceptance criteria"| T["Terminate with recorded outcome"]
+    E -->|"budget / no progress / deadline /<br/>nothing left / safety signal"| T
+    T --> OUT{"Outcome"}
+    OUT --> O1["DIAGNOSED → human confirmation (A8 Q8.27)"]
+    OUT --> O2["INCONCLUSIVE / INSUFFICIENT_EVIDENCE"]
+    OUT --> O3["ESCALATED with hand-off packet"]

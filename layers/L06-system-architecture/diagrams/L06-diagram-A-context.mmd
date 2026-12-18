@@ -10,7 +10,7 @@ flowchart LR
     SYS -->|retrieve runbooks| KNO["Knowledge sources"]
     SYS -->|sanitized inference requests| LLM["Model providers<br/>Claude · ChatGPT · Tinker (lower priority)"]
     SYS -->|updates + escalations| NOT["Notification systems"]
-    SYS -. "approved change handed to release process<br/>human applies (v1)" .-> TGT["Target environment<br/>order-service"]
+    SYS -->|"approved deploy_artifact only<br/>Trusted Dispatcher (v1, D-14)"| TGT["Target environment<br/>order-service"]
 
     classDef sys fill:#e8f0fe,stroke:#1a56db,color:#16202a
     class SYS sys

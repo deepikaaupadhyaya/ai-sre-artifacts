@@ -10,18 +10,15 @@ flowchart LR
     end
     HUM["Human approver<br/>step-up MFA"]
     subgraph Z7["Z7 Privileged execution"]
-        DSP["Trusted dispatcher (later phase)<br/>fetches records by ID · recomputes hash"]
-        REL["v1: release process<br/>human applies approved hash"]
+        DSP["Trusted dispatcher · v1: deploy_artifact only (D-14)<br/>fetches records by ID · recomputes hash"]
     end
     SBX -->|"bounded output = untrusted claim"| VER
     VER -->|"valid, unexpired, hash-bound attestation"| APP
     HUM -->|decision| APP
     APP -->|"action ID, never a command"| DSP
-    APP --> REL
     SBX -. "NO PATH · network policy + identity" .-x DSP
     SBX -. "NO PATH" .-x APP
 
     classDef untrusted fill:#fdeee4,stroke:#c2410c,color:#16202a
     classDef later fill:#f3f5f7,stroke:#93a0ad,stroke-dasharray:4 3,color:#5b6876
     class SBX untrusted
-    class DSP later

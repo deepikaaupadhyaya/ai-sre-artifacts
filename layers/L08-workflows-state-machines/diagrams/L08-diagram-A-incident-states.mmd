@@ -15,10 +15,10 @@ stateDiagram-v2
     AWAITING_APPROVAL --> ESCALATED : rejected / expired after escalation
     APPROVED --> REMEDIATING : execution preconditions revalidated
     REMEDIATING --> VERIFYING_RECOVERY : action outcome established
-    VERIFYING_RECOVERY --> RESOLVED : recovery criteria met (RECOVERED)
-    VERIFYING_RECOVERY --> INVESTIGATING : not recovered, diagnosis doubted
-    VERIFYING_RECOVERY --> REMEDIATION_PLANNING : not recovered, new fix possible
-    VERIFYING_RECOVERY --> ESCALATED : unsuccessful or uncertain
+    VERIFYING_RECOVERY --> RESOLVED : VERIFIED (resolution gate)
+    VERIFYING_RECOVERY --> INVESTIGATING : FAILED, diagnosis doubted
+    VERIFYING_RECOVERY --> REMEDIATION_PLANNING : FAILED, new fix possible
+    VERIFYING_RECOVERY --> ESCALATED : 2nd consecutive FAILED, or INCONCLUSIVE
     ESCALATED --> INVESTIGATING : authorized reinvestigation
     RESOLVED --> INVESTIGATING : reopened
     RESOLVED --> CLOSED : human confirms closure (A1 D-3)

@@ -1,0 +1,26 @@
+flowchart LR
+    subgraph PROP["Proposes (no authority)"]
+        PG["Patch Generator<br/>unified diff vs pinned base_commit_sha"]
+    end
+    subgraph VAL["Validates (trusted, deterministic)"]
+        PV["Patch Validator<br/>zones · paths · size caps · digests"]
+        SB["Trusted Sandbox Launcher<br/>microVM per job (A6 D-3)"]
+        TH["Trusted Test Harness<br/>baseline vs candidate"]
+    end
+    subgraph AUTH["Authorizes (humans + policy)"]
+        PE["Policy Engine"]
+        AP["Approval Service<br/>quorum + veto, bound to action_digest"]
+    end
+    subgraph EXE["Executes (v1: deploy_artifact only)"]
+        DP["Trusted Dispatcher<br/>reload · revalidate · claim · conditional deploy"]
+        TGT["Deployment target<br/>idempotency-key ledger"]
+    end
+    subgraph CHK["Checks independently"]
+        RC["Execution Reconciler"]
+        RV["Recovery Verifier<br/>VERIFIED / FAILED / INCONCLUSIVE"]
+        RG{"Resolution gate"}
+    end
+    PG -->|patch revision| PV --> SB --> TH -->|attestation| PE --> AP -->|approved action_revision_id| DP --> TGT
+    DP -.->|UNKNOWN| RC --> TGT
+    TGT --> RV --> RG
+    RG -->|all predicates + human closure| RES["RESOLVED → CLOSED"]
