@@ -2,6 +2,9 @@ stateDiagram-v2
     direction TB
     [*] --> RECEIVED
     RECEIVED --> INVESTIGATING : investigation claimed
+    RECEIVED --> DEGRADED : artifact store unavailable (D-14)
+    DEGRADED --> INVESTIGATING : artifact store recovered
+    DEGRADED --> ESCALATED : timeout
     INVESTIGATING --> ANALYZING : evidence collected or gaps recorded
     ANALYZING --> DIAGNOSED : independent evaluation supports diagnosis
     ANALYZING --> INCONCLUSIVE : diagnosis requirements not met

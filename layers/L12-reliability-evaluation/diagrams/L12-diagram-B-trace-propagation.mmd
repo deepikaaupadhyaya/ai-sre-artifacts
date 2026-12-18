@@ -1,0 +1,21 @@
+sequenceDiagram
+    autonumber
+    participant C as Client / monitor
+    participant A as Intake API
+    participant P as PostgreSQL (incident + outbox)
+    participant R as Outbox relay
+    participant T as Temporal workflow
+    participant G as Model Gateway
+    participant D as Trusted Dispatcher
+    C->>A: POST incident (traceparent optional)
+    A->>A: root span (trace 1)
+    A->>P: commit incident + outbox row with trace_context
+    A-->>C: 202 + incident_id
+    R->>P: read outbox row, extract trace_context
+    R->>T: start investigation-{investigation_id}<br/>search attributes: incident_id
+    T->>G: activity spans → one span per provider attempt
+    Note over T: AWAITING_APPROVAL: trace 1 segment ends<br/>(no trace held open for hours)
+    T->>T: approval signal starts trace 2<br/>span link → trace 1 · same incident_id
+    T->>D: execute_action span (trace 2)
+    T->>T: verification segment (trace 3, linked)
+    Note over A,D: Correlate across segments by incident_id, workflow_id,<br/>action_id, execution_attempt_id (never as metric labels)

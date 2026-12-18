@@ -8,6 +8,8 @@
 
 > **Amended after L11 (2026-12-18, A11 D-1, D-2, D-6, D-7, D-9, D-11, D-12, D-16).** The `remediation` queue and `execute_action` (Trusted Dispatcher, `deploy_artifact` only) are **v1**. The human release hand-off, `release_record` and `reconcile_release` are removed; the reconciler checks dispatcher executions (`reconcile_execution`). Approval handling is quorum + rejection veto (was "first valid decision wins"). Recovery verdicts are VERIFIED / FAILED / INCONCLUSIVE; FAILED re-runs verification once, a second consecutive FAILED escalates. Sandbox verification timeouts follow the A11 repair caps. See D-13.
 
+> **Amended after L12 (2026-12-18, A12 D-9).** New incident phase **DEGRADED**: RECEIVED → DEGRADED when the artifact store is unavailable as the incident needs its initial artifacts; DEGRADED → INVESTIGATING when the store recovers, or ESCALATED on timeout. Now 15 phases. See D-14.
+
 > **Layer focus (worksheet):** every state and transition must be explicit.
 
 **Carried forward:**
@@ -267,7 +269,7 @@ This is illustrative orchestration logic. `act` wraps `workflow.execute_activity
 
 **Answers:** Q8.25, Q8.26, Q8.39
 
-**Incident phase model:** model A, the 14 phases, with **`RECEIVED`** replacing ACCEPTED as the initial state (D-1, Q8.26). A7's 202 response field `status: "ACCEPTED"` describes the HTTP acceptance, not the phase.
+**Incident phase model:** model A, the 14 phases plus **DEGRADED** (15, D-14), with **`RECEIVED`** replacing ACCEPTED as the initial state (D-1, Q8.26). A7's 202 response field `status: "ACCEPTED"` describes the HTTP acceptance, not the phase.
 
 **Rules for what counts as a state:**
 - States are mutually exclusive, meaningful, and entered by a defined event.
@@ -280,6 +282,9 @@ stateDiagram-v2
     direction TB
     [*] --> RECEIVED
     RECEIVED --> INVESTIGATING : investigation claimed
+    RECEIVED --> DEGRADED : artifact store unavailable (D-14)
+    DEGRADED --> INVESTIGATING : artifact store recovered
+    DEGRADED --> ESCALATED : timeout
     INVESTIGATING --> ANALYZING : evidence collected or gaps recorded
     ANALYZING --> DIAGNOSED : independent evaluation supports diagnosis
     ANALYZING --> INCONCLUSIVE : diagnosis requirements not met
@@ -389,6 +394,9 @@ Nothing is ambiguous about what happened.
 |---|---|---|---|
 | — | RECEIVED | Valid, authenticated, deduplicated incident committed with outbox start intent | Intake API (A7 §7.7) |
 | RECEIVED | INVESTIGATING | Investigation claimed by its workflow | Workflow → apply_transition |
+| RECEIVED | DEGRADED | Artifact store unavailable when the incident needs its initial artifacts (A12 D-9); stall reason `artifact_store_unavailable` recorded | Workflow |
+| DEGRADED | INVESTIGATING | Artifact store available again; initial artifacts written | Workflow |
+| DEGRADED | ESCALATED | Artifact store still unavailable at the phase timeout | Workflow |
 | INVESTIGATING | ANALYZING | Required evidence collected, or gaps explicitly recorded | Workflow |
 | ANALYZING | DIAGNOSED | **Q8.27 guard**: (A) specific, falsifiable cause distinct from trigger, contributing factors and symptoms; (B) supported by traceable evidence references, independent where possible, collection complete or waived with a reason; (C) timeline alignment and mechanism stated, explaining all major symptoms and the affected scope; correlation alone is insufficient; (D) alternatives ruled out with evidence or left open with justification; (E) confidence recorded and meeting the severity threshold (U8-2); (F) proposer and approver identified; **AI-only diagnoses are not self-validating**, so human review is required at or above the severity threshold; (G) provenance captured (model, prompt version, inputs, first recorded output); (H) no in-flight evidence tasks, no open contradictions, expected `state_version` | Diagnosis Evaluator → apply_transition (returns the list of unmet conditions) |
 | ANALYZING | INCONCLUSIVE | Diagnosis requirements not met | Workflow |
@@ -835,7 +843,7 @@ flowchart TD
 
 | ID | Conflict / question | Decision |
 |---|---|---|
-| D-1 | Two incident state models in the answers: 14 phases (ACCEPTED … CLOSED, plus status and entity states) vs Q8.25's 6 states (RECEIVED, INVESTIGATING, DIAGNOSED, REPAIRING, RESOLVED, CLOSED). Q8.26 and the group: initial RECEIVED. | **14 phases, starting at RECEIVED** (replaces ACCEPTED), plus a separate incident status and entity states. Q8.25's "REPAIRING" maps to REMEDIATION_PLANNING … VERIFYING_RECOVERY. |
+| D-1 | Two incident state models in the answers: 14 phases (ACCEPTED … CLOSED, plus status and entity states) vs Q8.25's 6 states (RECEIVED, INVESTIGATING, DIAGNOSED, REPAIRING, RESOLVED, CLOSED). Q8.26 and the group: initial RECEIVED. | **14 phases, starting at RECEIVED** (replaces ACCEPTED), plus a separate incident status and entity states. Q8.25's "REPAIRING" maps to REMEDIATION_PLANNING … VERIFYING_RECOVERY. **Amended by D-14.** |
 | D-2 | Action state names differ (lifecycle table, Q8.30–Q8.33, Q8.48, A7 Q7.9). | **Merged set**: PROPOSED, AWAITING_AUTHORIZATION, AUTHORIZED, APPLYING, APPLIED, FAILED, PARTIALLY_APPLIED, OUTCOME_UNKNOWN, REJECTED, EXPIRED, CANCELLED. INDETERMINATE and UNKNOWN become OUTCOME_UNKNOWN. Rollback is a new action. Reconciliation verdicts live on the reconciliation record. Supersedes A7 Q7.9's conceptual lifecycle. |
 | D-3 | Executor reconciliation (Q8.32–Q8.34, Q8.37, Q8.45, Q8.48) vs executor later phase. | **Reconciler also used in v1** to check the human release outcome (`reconcile_release`, read-only). Executor-specific parts (fencing the executor, re-dispatch) are later phase. **Amended by D-13.** |
 | D-4 | Approval wait: 24 h (Q8.20) vs A4 NFR-015 (4 h P0/P1, 24 h P2/P3); expiry options (Q8.21). | **NFR-015 validity; on expiry escalate once with a shorter timer; then EXPIRED, no change applied, incident ESCALATED.** Never auto-approve. |
@@ -848,6 +856,7 @@ flowchart TD
 | D-11 | The answers don't say which incident phase follows cancelling an investigation. ESCALATED is defined as "automated handling requires human intervention". | **Incident phase → ESCALATED** after investigation cancellation; status stays OPEN. **Confirmed by Deepika.** |
 | D-12 | Layer 9 (A9 D-8) separates the Diagnoser from the Critic (Independent Diagnosis Evaluator). | **Amended after L9:** new `diagnose_incident` activity on the `analysis` queue; `evaluate_diagnosis` is the Critic. Revision loop per A9 §9.9. |
 | D-13 | Layer 11 (A11 D-1, D-2, D-6, D-7, D-9, D-11, D-12, D-16): dispatcher in v1, human release path removed, new verdicts, quorum approvals, repair caps. | **Amended after L11:** `remediation` queue and `execute_action` are v1 (`deploy_artifact` only); `reconcile_release` / `release_record` removed, replaced by `reconcile_execution`; approval = quorum + rejection veto (was first valid decision wins); verdicts VERIFIED / FAILED / INCONCLUSIVE, FAILED re-run once then ESCALATED; sandbox verification 120 s per revision, 10 min repair stage; recovery window per A11 D-11. Diagrams A, C, D updated. Amends D-3. (Deepika, 2026-12-18) |
+| D-14 | Layer 12 (A12 D-9, Q12.29) creates new incidents in a degraded state when the artifact store is down. | **Amended after L12:** new phase **DEGRADED** (RECEIVED → DEGRADED → INVESTIGATING / ESCALATED). Diagram A updated. Amends D-1. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 

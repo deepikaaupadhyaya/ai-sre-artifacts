@@ -1,0 +1,23 @@
+flowchart LR
+    subgraph PLAT["AI SRE platform processes"]
+        API["DU-01 API"]
+        REL["DU-02 Outbox relay"]
+        WRK["DU-03 Workers + Model Gateway"]
+        VER["DU-04 / DU-08 Verifiers"]
+        DSP["DU-07 Trusted Dispatcher"]
+    end
+    PLAT -->|"spans · metrics · logs<br/>service.type=platform"| SDK["OpenTelemetry SDK<br/>source redaction · attribute allowlist<br/>bounded async buffer"]
+    SDK -->|"best effort"| COL["OTel Collector<br/>2nd redaction · queue + retry"]
+    COL --> PROM["Prometheus + Alertmanager"]
+    COL --> TEMPO["Tempo (traces)"]
+    PROM --> GRAF["Grafana dashboards"]
+    TEMPO --> GRAF
+    PLAT ==>|"state changes · approvals · budget ·<br/>execution intents and outcomes · audit"| PG[("PostgreSQL<br/>authoritative records")]
+    SYN["Independent synthetic monitor"] -->|"test incident → test environment<br/>no production writes"| API
+    SYN -.->|"alerts if platform or telemetry is silent"| ONC["Platform on-call"]
+    PROM -->|"platform alerts"| ONC
+
+    classDef open fill:#e5f4ea,stroke:#15803d,color:#16202a
+    classDef closed fill:#fdeee4,stroke:#c2410c,color:#16202a
+    class SDK,COL,PROM,TEMPO,GRAF open
+    class PG closed

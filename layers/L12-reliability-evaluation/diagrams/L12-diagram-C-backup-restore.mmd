@@ -1,0 +1,19 @@
+flowchart TD
+    subgraph BK["Coordinated backup (Backup Coordinator)"]
+        B1["Acquire backup lock"] --> B2["Mode QUIESCING<br/>intake still records · new investigations paused"]
+        B2 --> B3["Pause external writes (Dispatcher)<br/>drain activities · bounded wait"]
+        B3 --> B4{"In-flight external operations<br/>all settled or explicitly fenced?"}
+        B4 -->|no| AB["Abort strict backup"]
+        B4 -->|yes| B5["Mode QUIESCED<br/>new incidents: 503 + Retry-After"]
+        B5 --> B6["Capture backup set: PostgreSQL (WAL + base) ·<br/>Temporal persistence · versioned artifacts"]
+        B6 --> B7["Manifest COMPLETE (recovery_epoch, versions)"] --> B8["Resume"]
+    end
+    subgraph RS["Fenced restore"]
+        R1["Restore one validated backup set<br/>(never individually latest backups)"] --> R2["RECOVERY mode from an independent<br/>execution authority / fencing epoch"]
+        R2 --> R3["Fenced: no prod-write network or credentials ·<br/>Dispatcher off · activity workers off ·<br/>notifications off · old primary fenced"]
+        R3 --> R4["Reconcile every dispatched action<br/>against the target (append EXECUTION_RECONCILED)"]
+        R4 --> R5{"All reconciled? unknown outcomes blocked?<br/>approvals still valid? new authority set?"}
+        R5 -->|no| R4
+        R5 -->|yes| R6["Re-enable dispatch · then recovery verification"]
+    end
+    B7 -.-> R1

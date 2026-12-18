@@ -8,6 +8,8 @@
 
 > **Amended after L11 (2026-12-18, A11 D-1, D-2, D-11, D-12, D-16).** FR-016 is now partly v1: after human approval, the Trusted Dispatcher deploys the approved artifact (`deploy_artifact` only). Canary, automatic rollback and other operations stay later phase. The human release path is removed. T-1 patch row set to the 10-min repair-stage cap. U4-4 closed. See D-11.
 
+> **Amended after L12 (2026-12-18, A12 D-2, D-5, D-10, D-11).** NFR-011 uses linked traces per stage. NFR-017 rejects new work (429 / 503) at the queue cap instead of "never reject". T-3 / T-4 take the Q12.40 / Q12.41 targets where they overlap. U4-5 closed: NFR-009 is v1, NFR-010 is later phase. See D-12.
+
 > **Layer rule (worksheet):** distinguish *what the system does* from *how well it must do it*. Every requirement must be measurable. A requirement that can't be tested is not yet a requirement. In Part C, every unmeasured value is marked **provisional**.
 
 ## Section tracker
@@ -173,9 +175,9 @@ Columns follow the worksheet: ID · Description · Priority · Measurement · Ac
 | NFR-006 | 4.21 | Layered spend limits, checked **before** each call: reserve-then-reconcile, call-count caps, a fixed degradation order (50% warn → 70% cheaper model → 85% stop optional work → soft: human → hard: stop). Safety functions exempt. Provider-side backstop | TBD | Cost per call, step and investigation, from a versioned price table | **Values left open (D-3):** Q4.21 figures vs A2 §2.4 caps. See **Table T-2** | Spend replay, invoice reconciliation | TBD |
 | NFR-007 | 4.22 | Priority-aware, quota-bounded scheduling. Acceptance is separate from investigation. Group before scheduling. Priority score with ageing. Reserved capacity by severity. Preempt only at checkpoints. Per-service lock. Isolated investigations. Request coalescing | TBD | Queue state per investigation | No incident dropped. P0 preempts lowest priority at its next checkpoint. Deployments and rollbacks never preempted | Mixed-severity burst test | TBD |
 | NFR-008 | 4.23 | Protect sensitive data with defence in depth: 4-level classification (public, internal, confidential, restricted), boundaries (access → collection → protection → validation → model gateway → output), field allowlisting, detection (field, regex, secret, entropy, contextual, recursive), redaction or pseudonymization. **Fail closed** | TBD | Residual sensitive-data scans | **0** credentials or restricted data reaching the model, evidence store, telemetry or outputs. Scanner down → affected evidence blocked, not bypassed. No automatic credential rotation without explicit policy | Seeded secrets, output audit | TBD |
-| NFR-009 | 4.24 | Recovery guarantees for corruption: point-in-time recovery over a 14–35 day window, independent immutable backups, verified restores, corruption detection, preserve evidence first, restore to a new instance then cut over, partial restore **v1 scope open (U4-5).** | TBD | Achieved RPO and RTO in drills | See **Table T-3** (prov.). Unverified backups don't count | Quarterly restore drills | TBD |
-| NFR-010 | 4.25 | Platform outage tolerance. Minimum viable service (intake, paging, read-only view, runbooks) on independent infrastructure. Manual mode ready **v1 scope open (U4-5).** | TBD | Downtime measured by external probes against the minimum service definition | **MTD 4 h** full platform. **RTO 1 h** minimum viable service, **2 h** full function. Per-function targets in **Table T-4** (prov.) | Drills twice yearly | TBD |
-| NFR-011 | 4.26 | Performance observability: per-investigation stage waterfall, each segment classified as active, queue, external, human or fault. Aggregate percentiles. Queue, dependency, model, cost and quality metrics. One trace per investigation | TBD | Stage coverage, unexplained time | 100% of stages timed. Unexplained time ≤ 5%. Metric freshness ≤ 30 s. Dominant delay found ≤ 2 min. ≥ 95% slow cases with classified cause. Regression flagged ≤ 1 h after deploy. **0** sensitive data in metrics. Overhead ≤ 2% (all prov.) | Seeded slow cases, load test | TBD |
+| NFR-009 | 4.24 | Recovery guarantees for corruption: point-in-time recovery over a 14–35 day window, independent immutable backups, verified restores, corruption detection, preserve evidence first, restore to a new instance then cut over, partial restore. **v1 (D-12, A12 D-11).** | TBD | Achieved RPO and RTO in drills | See **Table T-3** (prov.). Unverified backups don't count | Quarterly restore drills | TBD |
+| NFR-010 | 4.25 | Platform outage tolerance. Minimum viable service (intake, paging, read-only view, runbooks) on independent infrastructure. Manual mode ready. **[later phase] (D-12, A12 D-11).** | TBD | Downtime measured by external probes against the minimum service definition | **MTD 4 h** full platform. **RTO 1 h** minimum viable service, **2 h** full function. Per-function targets in **Table T-4** (prov.) | Drills twice yearly | TBD |
+| NFR-011 | 4.26 | Performance observability: per-investigation stage waterfall, each segment classified as active, queue, external, human or fault. Aggregate percentiles. Queue, dependency, model, cost and quality metrics. Linked traces per stage, joined by span links and the incident ID (D-12, A12 D-2) | TBD | Stage coverage, unexplained time | 100% of stages timed. Unexplained time ≤ 5%. Metric freshness ≤ 30 s. Dominant delay found ≤ 2 min. ≥ 95% slow cases with classified cause. Regression flagged ≤ 1 h after deploy. **0** sensitive data in metrics. Overhead ≤ 2% (all prov.) | Seeded slow cases, load test | TBD |
 | NFR-012 | 4.27 | Treat dependency degradation as its own state (healthy, degraded, failing, unknown), judged against baseline. Contain with timeouts, retry budgets, circuit breakers and bulkheads. Adapt per dependency type. Label degraded outputs | TBD | Fault injection per dependency | Degradation detected ≤ 2 min. Circuit opens ≤ 30 s. Intake and paging within normal SLO. **0** investigations stalled by one connector. **100%** of degraded diagnoses labelled with capped confidence (prov.) | Chaos tests | TBD |
 
 ### C. Quantified requirements (all values provisional until measured)
@@ -191,7 +193,7 @@ Columns follow the worksheet: ID · Description · Priority · Measurement · Ac
 | NFR-014 | 4.31 | Attempts after malformed model output | TBD | Attempts per step and per call type | ≤ **3** per step (original → repair retry with the validation error → alternate model or provider). ≤ **5** per investigation per call type. Then deterministic output, labelled, confidence capped, handed to a human | Seeded malformed outputs | TBD |
 | NFR-015 | 4.32 | Approval and request lifetimes, two clocks | TBD | Request age, approval age | **Approval validity:** 4 h (P0/P1), 24 h (P2–P3). Invalid after any change to commit, artifact, plan, target or environment. **Request expiry:** 30 min (P0), 2 h (P1), 24 h (P2–P3). Escalate at 50% of the time, then expire. Expiry never closes the incident | Timer tests | TBD |
 | NFR-016 | 4.33 | Cumulative token limits, input and output separately, checked before each call. Tokens and dollars are both enforced, and whichever trips first applies | TBD | Tokens per call, step and investigation | See **Table T-6**. Alerts at 50/80/100%. Halt on no-progress spend (15 min) | Baseline and replay | TBD |
-| NFR-017 | 4.34 | Concurrent investigation cap (D-8) | TBD | Running count, queue depth and age | **Ceiling 30**, v1 sized for **3–5** (A2 D-2). Reserved split by severity: **decided after load test**. Sub-caps (prov.): per team 10, per service 2, per incident family 1, queue 500 waiting, per responder 3. Beyond the cap: queue, never reject | Bottleneck load test, mixed-severity burst | TBD |
+| NFR-017 | 4.34 | Concurrent investigation cap (D-8) | TBD | Running count, queue depth and age | **Ceiling 30**, v1 sized for **3–5** (A2 D-2). Reserved split by severity: **decided after load test**. Sub-caps (prov.): per team 10, per service 2, per incident family 1, queue 500 waiting, per responder 3. Beyond the concurrency cap: queue; at the queue cap (500): reject new work with 429 (rate / quota) or 503 + Retry-After (overload); accepted work never dropped (D-12, A12 D-5) | Bottleneck load test, mixed-severity burst | TBD |
 
 ---
 
@@ -224,30 +226,34 @@ Columns follow the worksheet: ID · Description · Priority · Measurement · Ac
 | Team per day | 3× median daily. Alert 70%, throttle low severity at 100% | — |
 | Platform per day / month | From the approved budget. Alerts 50/80/100% | Monthly model budget $150 or $300 (U2-1) |
 
-**T-3 Recovery guarantees by data tier (NFR-009, Q4.24). Provisional.**
+**T-3 Recovery guarantees by data tier (NFR-009, Q4.24; amended by D-12 from A12 Q12.40 / Q12.41). Provisional.**
 
 | Data | RPO | RTO |
 |---|---|---|
-| Acknowledged incidents and intake records | 0 | ≤ 30 min |
+| Acknowledged incidents and intake records | 5 min | ≤ 30 min |
 | Audit log and timeline | 0 | ≤ 1 h |
-| Active investigation state and checkpoints | ≤ 5 min | ≤ 30 min |
-| Evidence, hypotheses, diagnoses | ≤ 15 min | ≤ 2 h |
-| Approvals, deployment locks, rollout state | 0 | ≤ 30 min |
+| Active investigation state and checkpoints | ≤ 5 min | ≤ 60 min |
+| Evidence, hypotheses, diagnoses; patch and evidence artifacts | ≤ 5 min | ≤ 60 min |
+| Approvals, execution ledger, deployment locks, rollout state | Near-zero, ideally 0 | ≤ 60 min |
 | Configuration, service catalog, on-call data | ≤ 1 h | ≤ 1 h |
-| Historical analytics and replay corpus | ≤ 24 h | ≤ 24 h |
+| Knowledge documents | ≤ 24 h | — |
+| Historical observability data | ≤ 1 h | — |
+| Derived retrieval indexes | Rebuildable | — |
+| Historical analytics and replay corpus | ≤ 24 h | ≤ 4 h |
 
-**T-4 Outage tolerance by function (NFR-010, Q4.25). Provisional.**
+**T-4 Outage tolerance by function (NFR-010, Q4.25; RTOs amended by D-12 from A12 Q12.41). Provisional.**
 
 | Function | Max tolerable outage | Target RTO | Interim workaround |
 |---|---|---|---|
 | Intake | 5 min | 15 min | Fallback channel, monitor-to-pager bypass |
 | Paging and escalation P0/P1 | 5 min | 15 min | Direct paging path, cached on-call |
-| Read access to active incidents and runbooks | 30 min | 1 h | Replica, cached snapshot, exported runbooks |
+| Read access to active incidents and runbooks | 30 min | 30 min | Replica, cached snapshot, exported runbooks |
 | Manual coordination | 0 | Always available | Independent of platform |
-| Evidence collection and diagnosis | 4 h | 2 h | Humans query tools directly |
-| Patch, review and deployment workflow | 8 h | 4 h | Normal release process |
+| Evidence collection and diagnosis | 4 h | 60 min | Humans query tools directly |
+| Approval processing | — | 60 min | — |
+| Patch, review and deployment workflow | 8 h | 120 min, subject to reconciliation | Normal release process, outside the platform |
 | Timeline, audit, reporting | 24 h (buffered, no loss) | 4 h | Back-fill afterward |
-| Historical analytics | 72 h | 24 h | None needed |
+| Historical analytics | 72 h | 4 h | None needed |
 
 **T-5 Model-call limits by type (NFR-013, Q4.30). Provisional.**
 
@@ -291,6 +297,7 @@ All confirmed by Deepika, 2026-12-17.
 | D-9 | A1 §1.7 left automatic code fixes out of the MVP, while FR-013 to FR-015 had milestone TBD. | **FR-013 (patch generation), FR-014 (patch testing) and FR-015 (patch review) are in the MVP.** A1 updated (A1 D-6). Deployment stays human-applied in v1 (D-1). **Amended by D-11.** |
 | D-10 | A5 (Q5.6, Q5.13, Q5.24) requires on-behalf-of credentials; FR-008 said read-only least-privilege credentials. | FR-008 updated: delegated per-requester (on-behalf-of), short-lived, scoped (A5 D-3). |
 | D-11 | Layer 11 (A11 D-1, D-2, D-11, D-12, D-16) brings platform execution into v1, removes the human release path, sets the repair-stage cap and the observation window. | **Amended after L11:** FR-016 split: approved `deploy_artifact` by the Trusted Dispatcher is v1; canary, auto-rollback and other operations stay later phase. T-1 "Patch generation and testing" = 10 min for all priorities (A11 D-12). U4-4 closed (A11 D-11). Amends D-1 and D-9. (Deepika, 2026-12-18) |
+| D-12 | Layer 12 (A12 D-2, D-5, D-10, D-11) changes tracing, overload handling, recovery targets and backup scope. | **Amended after L12:** NFR-011 linked traces per stage; NFR-017 rejects at the queue cap (429 / 503), accepted work never dropped; T-3 / T-4 take the Q12.40 / Q12.41 values where they overlap, A4-only rows kept; U4-5 closed (NFR-009 v1, NFR-010 later phase). (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 
@@ -312,7 +319,7 @@ Only values the final answers mark as provisional or unmeasured. Reviewed by Dee
 | U4-2 | Reserved concurrency split under the 30 ceiling | Deepika | NFR-017 |
 | U4-3 | Milestone for every requirement | Deepika | Layer 13 |
 | U4-4 | Post-fix watch and stabilization window by priority. Team's current view: 15 min minimum for every incident; 15–30 min typical; a few hours for blocker / high-priority incidents (P0/P1). A3 says ≥ 15 min (A3-3), FR-017 says 30 min to several hours. To revisit once later layers give concrete data  **Closed by A11 D-11 (2026-12-18):** 15-min floor plus the Q11.86 failure-type windows after a stabilization period | Deepika | FR-017, A3-3 |
-| U4-5 | Whether NFR-009 (independent, immutable backups in a separate account/region) and NFR-010 (minimum viable service on independent infrastructure, warm standby in a second region, Q4.25) are in v1, given A2's single environment (D-7) and ~$500/month budget (§2.4) | Deepika | NFR-009, NFR-010, A2 §2.1/§2.4 |
+| U4-5 | Whether NFR-009 (independent, immutable backups in a separate account/region) and NFR-010 (minimum viable service on independent infrastructure, warm standby in a second region, Q4.25) are in v1, given A2's single environment (D-7) and ~$500/month budget (§2.4)  **Closed by A12 D-11 (2026-12-18):** NFR-009 in v1; NFR-010 later phase | Deepika | NFR-009, NFR-010, A2 §2.1/§2.4 |
 
 ## Conflicts with earlier artifacts
 

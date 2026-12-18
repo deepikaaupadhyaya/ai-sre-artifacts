@@ -8,6 +8,8 @@
 
 > **Amended after L11 (2026-12-18, A11 D-1, D-6, D-16).** Execution records (ActionExecution, ExecutionAttempt, responses, reconciliations) are now **v1**: the Trusted Dispatcher records `deploy_artifact` there. The v1 `ReleaseRecord` is removed with the human release path. Recovery verdicts are now VERIFIED / FAILED / INCONCLUSIVE. See D-19 and D-20.
 
+> **Amended after L12 (2026-12-18, A12 D-1, D-13).** Two health endpoints added: `/health/startup` and `/health/dependencies` (operators only). A generic `artifact_references` table (owner_type / owner_id) is allowed for artifact pinning. See D-21 and D-22.
+
 > **Layer focus (worksheet):** every object the platform and the agent produce must have a defined structure, an owner and an identity. If it cannot be stored, referenced and replayed, it is not yet designed.
 
 **Conventions used throughout:**
@@ -389,7 +391,7 @@ Plus separate holds.
 - Sealed content is immutable.
 - size ≥ 0.
 - The current version belongs to its parent artifact.
-- Typed domain-reference foreign keys (no generic holder_type/holder_id).
+- Typed domain-reference foreign keys (no generic holder_type/holder_id). **Exception (D-22):** the `artifact_references` pinning table (A12 §12.7) uses `owner_type` / `owner_id`.
 - Consistent organization ownership.
 
 **Retention:**
@@ -781,6 +783,8 @@ All operational endpoints share these rules:
 |---|---|---|
 | `/health/live` | Q7.35 | Constant `200 ok`. No database or downstream calls. A heartbeat watchdog returns 503 if the event loop is wedged. Dependency outages never fail liveness |
 | `/health/ready` | Q7.36 | `200 ok` / `503 not ready` + `Retry-After`. Checks config, database pool, schema compatibility and draining. Per-check detail only on an authenticated internal endpoint |
+| `/health/startup` | A12 D-1 | `200` once initialization has completed; until then the orchestrator waits within a bounded startup period, then restarts |
+| `/health/dependencies` | A12 D-1 | Per-dependency detail; authenticated, operators only, internal listener |
 | `/metrics` | Q7.37 | Prometheus/OpenMetrics text, pull model. Reads in-memory state only; DB-derived gauges (outbox backlog, queue depth) are computed in the background. The scrape completes in under 1 s |
 
 **Metric groups (Q7.37):**
@@ -1336,7 +1340,7 @@ data: { …CloudEvents envelope, sanitized timeline projection… }
 | D-3 | Outbox shape: Q7.57 single table + workflow_start table; Q7.58 split. | **Q7.58 split**: `outbox_event` (insert-only) + `outbox_delivery` (per target). The `temporal-start` delivery row replaces the workflow_start table. |
 | D-4 | Event type naming: dotted, PascalCase, reverse-DNS. | **CloudEvents `type` = `com.aisre.<aggregate>.<event>`**; dotted short name in the timeline and SSE; version in `dataschema`. |
 | D-5 | API prefix `/v1/` vs `/api/v1/`. | **`/api/v1/`**. |
-| D-6 | Health paths `/live`, `/livez`, `/readyz`, `/health/*`. | **`/health/live`, `/health/ready`**, plus `/metrics`, on the internal listener. |
+| D-6 | Health paths `/live`, `/livez`, `/readyz`, `/health/*`. | **`/health/live`, `/health/ready`**, plus `/metrics`, on the internal listener. **Amended by D-21.** |
 | D-7 | Same key, different payload: 422 (Q7.28, Q7.60–Q7.62) vs 409 (Q7.38 catalog) vs 403 (group). | **422 `IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`**; 409 kept for "same key still in progress". |
 | D-8 | Idempotency key scope differs (Q7.20, Q7.28, Q7.60, Q7.61). | **Q7.61**: unique on (organization_id, principal_id, key); operation bound at first use. |
 | D-9 | Answers carry tenant/organization IDs; A2-1 is single-organization. | `organization_id` on scoped tables, **one fixed value in v1**. |
@@ -1351,6 +1355,8 @@ data: { …CloudEvents envelope, sanitized timeline projection… }
 | D-18 | Layer 10 adds a truncated-output outcome (Q10.20) and per-attempt usage status for uncertain spend (Q10.35). | **Amended after L10 (A10 D-3, D-9):** `ModelAttempt.validation_outcome` gains `truncated`; new `usage_status` field. BudgetReservation status unchanged. |
 | D-19 | Layer 11 (A11 D-1, D-2, D-16) brings the Trusted Dispatcher into v1 and removes the human release path. | **Amended after L11:** execution tables (Q7.11, Q7.12) are **v1** for `deploy_artifact`. `ReleaseRecord` / `release_records` and the `release.recorded` event are removed. `VerificationRun.release_record_id` removed; `execution_id` links the run. Amends D-10. (Deepika, 2026-12-18) |
 | D-20 | Layer 11 (A11 D-6) uses the Q11.88 verdict names. | **Amended after L11:** `VerificationRun.outcome` = **VERIFIED, FAILED, INCONCLUSIVE**. Partial recovery and regression = FAILED. Event names unchanged. Amends D-15. (Deepika, 2026-12-18) |
+| D-21 | Layer 12 (A12 D-1, Q12.21) adds startup and dependency health checks. | **Amended after L12:** `/health/startup` and `/health/dependencies` (operators only) added to `/health/live`, `/health/ready`, `/metrics`. Amends D-6. (Deepika, 2026-12-18) |
+| D-22 | Layer 12 (A12 D-13, Q12.48) pins referenced artifacts with a generic `artifact_references` table. | **Amended after L12:** allowed as an exception to the typed-reference rule; an artifact is protected while it has an unreleased reference; reference creation and deletion checks use transactional locking. (Deepika, 2026-12-18) |
 
 ## Assumptions (provisional)
 

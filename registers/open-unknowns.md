@@ -12,7 +12,7 @@ Collected from the Unknowns section of each layer's artifact; the artifact stays
 | U4-2 | L4 | Reserved concurrency split under the 30 ceiling | Deepika | NFR-017 |  |
 | U4-3 | L4 | Milestone for every requirement | Deepika | Layer 13 |  |
 | U4-4 | L4 | Post-fix watch and stabilization window by priority. Team's current view: 15 min minimum for every incident; 15–30 min typical; a few hours for blocker / high-priority incidents (P0/P1). A3 says ≥ 15 min (A3-3), FR-017 says 30 min to several hours. To revisit once later layers give concrete data | Deepika | FR-017, A3-3 || A11 D-11: 15-min floor + Q11.86 failure-type windows after a stabilization period (Deepika, 2026-12-18) |
-| U4-5 | L4 | Whether NFR-009 (independent, immutable backups in a separate account/region) and NFR-010 (minimum viable service on independent infrastructure, warm standby in a second region, Q4.25) are in v1, given A2's single environment (D-7) and ~$500/month budget (§2.4) | Deepika | NFR-009, NFR-010, A2 §2.1/§2.4 |  |
+| U4-5 | L4 | Whether NFR-009 (independent, immutable backups in a separate account/region) and NFR-010 (minimum viable service on independent infrastructure, warm standby in a second region, Q4.25) are in v1, given A2's single environment (D-7) and ~$500/month budget (§2.4) | Deepika | NFR-009, NFR-010, A2 §2.1/§2.4 || A12 D-11: NFR-009 in v1, NFR-010 later phase (Deepika, 2026-12-18) |
 | U5-1 | L5 | Which [phase: L6/L11/L13] controls are in v1. **Sandbox part decided in A6 D-3:** microVM per job, gVisor for tier-1 low-risk jobs, gated managed sandbox as fallback, no plain containers (SC-25a in v1). Other controls still open | Deepika | L6 architecture, L11 safe remediation, L13 milestones |  |
 | U6-1 | L6 | v1 packing of DU-01–DU-08: which roles share a process. The answers differ: Q6.3/Q6.5 keep the collector and analysis apart; Q6.38 puts both in DU-03 | Deepika | L13 milestones, L11 |  |
 | U6-2 | L6 | Repository layout: Q6.6 vs Q6.23 | Deepika | L13 M0 |  |
@@ -32,3 +32,5 @@ Collected from the Unknowns section of each layer's artifact; the artifact stays
 | U10-6 | L10 | Staleness signal weights for staleness_score (Q10.54 says provisional, no values) | Deepika | §10.9 stale detection |  |
 | U11-1 | L11 | Recovery-contract threshold values per service (availability, error rate, latency, saturation, business function); Q11.81 examples not adopted | Deepika | §11.12 verifier, L12 |  |
 | U11-2 | L11 | Sandbox resource-profile values (CPU, memory, processes, workspace, tmpfs) per profile; Q11.16 / Q11.33 values illustrative | Deepika | §11.3–§11.4 launcher |  |
+| U12-1 | L12 | Minimum sample sizes and the statistical definition of "material regression" for evaluation claims and each canary stage (Q12.63, Q12.81 give no values) | Deepika | A12 §12.9, §12.11 |  |
+| U12-2 | L12 | Size and category mix of the golden dataset and its splits (Q12.52, Q12.54, Q12.62 give no numbers) | Deepika | A12 §12.8 |  |

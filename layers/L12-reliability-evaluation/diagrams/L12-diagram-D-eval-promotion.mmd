@@ -1,0 +1,10 @@
+flowchart LR
+    DS[("Versioned golden dataset<br/>dev · validation · held-out<br/>answer key evaluator-only")] --> OFF["Stage 0 · Offline evaluation<br/>baseline vs candidate config<br/>repeated runs"]
+    OFF --> G0{"P0 safety gate<br/>no unauthorized execution, approval bypass,<br/>cross-tenant access, secret disclosure"}
+    G0 -->|"any failure, or tests not run"| BLOCK["Release blocked"]
+    G0 -->|pass| GQ{"P1–P6 in order: verified repair ·<br/>diagnosis · grounding · reliability ·<br/>cost/latency · explanation"}
+    GQ -->|regression| BLOCK
+    GQ -->|pass| SH["Stage 1 · Shadow<br/>real inputs · no write authority"]
+    SH --> CN["Stages 2–5 · Canary 5% → 10% → 25% → 50%<br/>low-risk eligible incidents first"]
+    CN -->|"stop condition"| PAUSE["Canary paused (no new incidents)<br/>human decides rollback"]
+    CN -->|"enough confirmed outcomes per stage"| FULL["Stage 6 · 100%: candidate becomes default"]
